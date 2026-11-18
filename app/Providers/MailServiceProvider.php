@@ -1,0 +1,76 @@
+<?php
+/**
+ * The delivery engine.
+ *
+ * @package MazeSmtp
+ * @since   0.1.0
+ */
+
+declare(strict_types=1);
+
+namespace MazeSmtp\Providers;
+
+defined('ABSPATH') || exit;
+
+use Illuminate\MazeSmtp\Console\Scheduling\Schedule;
+use Illuminate\MazeSmtp\Support\ServiceProvider;
+use MazeSmtp\Logs\MessageLog;
+use MazeSmtp\Mail\Connections;
+use MazeSmtp\Mail\DeliveryService;
+use MazeSmtp\Mail\Interceptor;
+use MazeSmtp\Mail\RetryWorker;
+use MazeSmtp\Mail\Routing\DefaultRouter;
+use MazeSmtp\Mail\Routing\Router;
+use MazeSmtp\Mail\SenderIdentity;
+use MazeSmtp\Mail\Transports\MailgunTransport;
+use MazeSmtp\Mail\Transports\PhpMailTransport;
+use MazeSmtp\Mail\Transports\SmtpTransport;
+use MazeSmtp\Mail\Transports\TransportRegistry;
+use MazeSmtp\Support\Secrets;
+
+/**
+ * Takes over `wp_mail()`, runs the deferred retries every minute and prunes the log daily.
+ *
+ * @since 0.1.0
+ */
+class MailServiceProvider extends ServiceProvider
+{
+    /**
+     * @since 0.1.0
+     */
+    public function register(): void
+    {
+        $this->app->singleton(Secrets::class);
+        $this->app->singleton(TransportRegistry::class, static fn ($app): TransportRegistry => new TransportRegistry([
+            new PhpMailTransport(),
+            new SmtpTransport($app->make(Secrets::class)),
+            new MailgunTransport($app->make(Secrets::class)),
+        ]));
+        $this->app->singleton(Connections::class);
+        // The routing policy; an add-on replaces it by binding its own Router (see Routing\Router).
+        $this->app->singleton(Router::class, static fn ($app): Router => $app->make(DefaultRouter::class));
+        $this->app->singleton(SenderIdentity::class);
+        $this->app->singleton(DeliveryService::class);
+        $this->app->singleton(RetryWorker::class);
+        $this->app->singleton(MessageLog::class);
+    }
+
+    /**
+     * @since 0.1.0
+     */
+    public function boot(): void
+    {
+        $this->app->make(Interceptor::class)->register();
+
+        $app      = $this->app;
+        $schedule = $this->app->make(Schedule::class);
+
+        $schedule->call(static function () use ($app): void {
+            $app->make(RetryWorker::class)->run();
+        })->everyMinute()->withoutOverlapping('retries');
+
+        $schedule->call(static function () use ($app): void {
+            $app->make(MessageLog::class)->prune();
+        })->dailyAt(3, 17)->withoutOverlapping('prune');
+    }
+}

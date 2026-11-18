@@ -1,0 +1,64 @@
+<?php
+/**
+ * Application-level bindings and the public hook catalogue.
+ *
+ * @package MazeSmtp
+ * @since   0.1.0
+ */
+
+declare(strict_types=1);
+
+namespace MazeSmtp\Providers;
+
+defined('ABSPATH') || exit;
+
+use Illuminate\MazeSmtp\Cache\DatabaseLock;
+use Illuminate\MazeSmtp\Database\ConnectionInterface;
+use Illuminate\MazeSmtp\Support\ServiceProvider;
+use Illuminate\MazeSmtp\WordPress\Hooks\HookRegistry;
+use Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository;
+use MazeSmtp\Repositories\ConnectionRepository;
+use MazeSmtp\Support\Settings;
+
+/**
+ * Binds the settings and declares every action and filter MazeSMTP offers to other code.
+ *
+ * @since 0.1.0
+ */
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * @since 0.1.0
+     */
+    public function register(): void
+    {
+        $this->app->singleton(Settings::class);
+        $this->app->singleton(ConnectionRepository::class, function ($app): ConnectionRepository {
+            return new ConnectionRepository(
+                $app->make(SettingsRepository::class),
+                new DatabaseLock($app->make(ConnectionInterface::class), 'maze-smtp')
+            );
+        });
+    }
+
+    /**
+     * @since 0.1.0
+     */
+    public function boot(): void
+    {
+        $hooks = $this->app->make(HookRegistry::class);
+        $since = '0.1.0';
+
+        // The public surface is deliberately small in 1.0.0: three actions and two filters. More arrive only with a
+        // need and a test.
+        $hooks->action('maze_smtp_loaded', 'Fires once MazeSMTP has booted; add-ons attach here and read MAZE_SMTP_API_VERSION.', ['api_version' => 'int'], 'maze-smtp', $since);
+        $hooks->action('maze_smtp_message_sent', 'Fires when a message was accepted by its connection, on the first attempt or a retry.', ['message_id' => 'int', 'summary' => 'array'], 'maze-smtp', $since);
+        $hooks->action('maze_smtp_message_failed', 'Fires once when a message failed for good: retries exhausted or a permanent failure.', ['message_id' => 'int', 'summary' => 'array'], 'maze-smtp', $since);
+        $hooks->filter('maze_smtp_connection', 'Filters the id of the connection a message is sent through first; an unavailable id is ignored.', ['connection_id' => 'int', 'atts' => 'array', 'from' => 'string'], 'maze-smtp', $since);
+        $hooks->filter('maze_smtp_redact', 'Filters a message body after known secrets were masked, before it is logged.', ['redacted' => 'string', 'original' => 'string'], 'maze-smtp', $since);
+
+        add_action('plugins_loaded', static function (): void {
+            do_action('maze_smtp_loaded', MAZE_SMTP_API_VERSION);
+        }, 20);
+    }
+}

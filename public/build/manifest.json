@@ -1,0 +1,135 @@
+{
+  "_TestEmailDialog-HPQfd6dP.js": {
+    "file": "assets/TestEmailDialog-HPQfd6dP.js",
+    "name": "TestEmailDialog",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_card-CCf21CQ5.js": {
+    "file": "assets/card-CCf21CQ5.js",
+    "name": "card",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_format-D0fvinQI.js": {
+    "file": "assets/format-D0fvinQI.js",
+    "name": "format"
+  },
+  "_page-header-CFksE5gR.js": {
+    "file": "assets/page-header-CFksE5gR.js",
+    "name": "page-header",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_refresh-ccw-D7-HLH4k.js": {
+    "file": "assets/refresh-ccw-D7-HLH4k.js",
+    "name": "refresh-ccw",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_save-810JTiq2.js": {
+    "file": "assets/save-810JTiq2.js",
+    "name": "save",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_segmented-control-CU5z6QG7.js": {
+    "file": "assets/segmented-control-CU5z6QG7.js",
+    "name": "segmented-control",
+    "imports": [
+      "_format-D0fvinQI.js"
+    ]
+  },
+  "_table-D-7Mhlod.js": {
+    "file": "assets/table-D-7Mhlod.js",
+    "name": "table",
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_TestEmailDialog-HPQfd6dP.js",
+      "_page-header-CFksE5gR.js"
+    ]
+  },
+  "src/main.tsx": {
+    "file": "assets/main-DsugL7MA.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_TestEmailDialog-HPQfd6dP.js"
+    ],
+    "dynamicImports": [
+      "src/pages/Dashboard.tsx",
+      "src/pages/EmailLog.tsx",
+      "src/pages/Connections.tsx",
+      "src/pages/Settings.tsx"
+    ],
+    "css": [
+      "assets/main-Cywq0van.css"
+    ]
+  },
+  "src/pages/Connections.tsx": {
+    "file": "assets/Connections-Brbwv7su.js",
+    "name": "Connections",
+    "src": "src/pages/Connections.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_TestEmailDialog-HPQfd6dP.js",
+      "_table-D-7Mhlod.js",
+      "_segmented-control-CU5z6QG7.js",
+      "_page-header-CFksE5gR.js",
+      "_save-810JTiq2.js",
+      "src/main.tsx",
+      "_card-CCf21CQ5.js"
+    ]
+  },
+  "src/pages/Dashboard.tsx": {
+    "file": "assets/Dashboard-D0KdjzUS.js",
+    "name": "Dashboard",
+    "src": "src/pages/Dashboard.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_segmented-control-CU5z6QG7.js",
+      "_page-header-CFksE5gR.js",
+      "_refresh-ccw-D7-HLH4k.js",
+      "src/main.tsx",
+      "_card-CCf21CQ5.js"
+    ]
+  },
+  "src/pages/EmailLog.tsx": {
+    "file": "assets/EmailLog-BF_eXcNQ.js",
+    "name": "EmailLog",
+    "src": "src/pages/EmailLog.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_TestEmailDialog-HPQfd6dP.js",
+      "_table-D-7Mhlod.js",
+      "_segmented-control-CU5z6QG7.js",
+      "_page-header-CFksE5gR.js",
+      "_refresh-ccw-D7-HLH4k.js",
+      "src/main.tsx"
+    ]
+  },
+  "src/pages/Settings.tsx": {
+    "file": "assets/Settings-BWvWM7yi.js",
+    "name": "Settings",
+    "src": "src/pages/Settings.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_format-D0fvinQI.js",
+      "_TestEmailDialog-HPQfd6dP.js",
+      "_page-header-CFksE5gR.js",
+      "_save-810JTiq2.js",
+      "src/main.tsx",
+      "_card-CCf21CQ5.js"
+    ]
+  }
+}
