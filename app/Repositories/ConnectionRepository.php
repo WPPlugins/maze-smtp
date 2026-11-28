@@ -117,6 +117,35 @@ final class ConnectionRepository
         });
     }
 
+    /**
+     * Change only one connection's settings, as a read-modify-write under the write lock. A refresh or a pause made by
+     * another request is therefore never overwritten by a stale copy. `$change` receives the current settings and
+     * returns the new ones; `updated_at` is left as it is, because the settings are internal state.
+     *
+     * @param callable(array<string, mixed>): array<string, mixed> $change
+     */
+    public function patchSettings(int $id, callable $change): ?Connection
+    {
+        return $this->withWriteLock(function () use ($id, $change): ?Connection {
+            $records = $this->records();
+            foreach ($records as $index => $record) {
+                if ((int) $record['id'] !== $id) {
+                    continue;
+                }
+
+                $settings = is_array($record['settings'] ?? null) ? $record['settings'] : [];
+                $record['settings'] = $change($settings);
+                $updated = Connection::fromRecord($record);
+                $records[$index] = $updated->toRecord();
+                $this->save($records);
+
+                return $updated;
+            }
+
+            return null;
+        });
+    }
+
     public function delete(int $id): bool
     {
         return $this->withWriteLock(function () use ($id): bool {

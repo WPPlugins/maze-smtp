@@ -18,7 +18,7 @@ use MazeSmtp\Support\Settings;
 
 /**
  * Registers MazeSMTP's abilities with WordPress core AI (WP 6.9+) while the feature switch is on. Below 6.9 or
- * while off, nothing registers and the plugin has no AI surface (RD-08, roadmap 006 §7).
+ * while off, nothing registers and the plugin has no AI surface.
  *
  * @since 1.0.0
  */

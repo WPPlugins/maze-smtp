@@ -16,8 +16,9 @@ use MazeSmtp\Http\Resources\ConnectionResource;
 use MazeSmtp\Http\Resources\MessageResource;
 use MazeSmtp\Logs\MessageLog;
 use MazeSmtp\Mail\Connections;
-use MazeSmtp\Mail\DeliveryService;
 use MazeSmtp\Mail\FailureClass;
+use MazeSmtp\Mail\Templates\TestEmailFacts;
+use MazeSmtp\Mail\Templates\TestEmailSender;
 use MazeSmtp\Mail\Transports\TransportRegistry;
 use MazeSmtp\Models\Connection;
 use MazeSmtp\Models\Message;
@@ -28,7 +29,7 @@ use Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository;
  * The single registration point for every ability MazeSMTP offers to WordPress core AI (WP 6.9+). Consumers — chat
  * plugins, the REST API, the MCP Adapter, other plugins — read these through wp_get_abilities().
  *
- * Catalogue (owner cut, guide 001 in office/guides): list-connections, list-messages, explain-failure (reads) and
+ * Catalogue: list-connections, list-messages, explain-failure (reads) and
  * test-connection (action, needs the second settings switch). The abilities reuse the REST resources and additionally
  * mask recipient addresses and omit SMTP usernames before returning data to AI consumers.
  *
@@ -438,27 +439,18 @@ final class Abilities
                     );
                 }
 
-                $site    = wp_specialchars_decode((string) get_bloginfo('name'), ENT_QUOTES);
-                /* translators: %s: site name. */
-                $subject = sprintf(__('MazeSMTP test email from %s', 'maze-smtp'), $site);
+                $before = (int) (Message::query()->select('id')->orderBy('id', 'desc')->first()->id ?? 0);
 
-                $delivery = $app->make(DeliveryService::class);
-                $before   = (int) (Message::query()->select('id')->orderBy('id', 'desc')->first()->id ?? 0);
-
-                $delivery->forceNext($connectionId > 0 ? $connectionId : null, 'maze-smtp:test');
                 try {
-                    $sent = wp_mail($to, $subject, self::testBody($site), ['Content-Type: text/html; charset=UTF-8']);
+                    $sent = $app->make(TestEmailSender::class)->send($to, $connectionId, TestEmailFacts::TRIGGER_ABILITY);
                 } catch (\Throwable) {
                     return new \WP_Error(
                         'maze_smtp_test_failed',
                         __('The test email could not be completed. Check the MazeSMTP email log.', 'maze-smtp')
                     );
-                } finally {
-                    // Another plugin may have short-circuited wp_mail() before MazeSMTP saw it: never route a later email.
-                    $delivery->forceNext(null);
                 }
 
-                $message = $app->make(MessageLog::class)->latestDetailAfter($before, 'maze-smtp:test');
+                $message = $app->make(MessageLog::class)->latestDetailAfter($before, TestEmailSender::SOURCE);
 
                 $result = ['sent' => (bool) $sent];
                 if ($message instanceof Message) {
@@ -477,21 +469,4 @@ final class Abilities
         ]);
     }
 
-    /**
-     * The test email's body: the admin test's wording, marked as ability-triggered.
-     *
-     * @since 1.0.0
-     */
-    protected static function testBody(string $site): string
-    {
-        $time = wp_date((string) get_option('date_format') . ' ' . (string) get_option('time_format'));
-
-        return '<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;line-height:1.5">'
-            . '<h2 style="margin:0 0 12px">' . esc_html__('It works!', 'maze-smtp') . '</h2>'
-            /* translators: %s: site name. */
-            . '<p>' . esc_html(sprintf(__('This test email was sent by a MazeSMTP ability on %s.', 'maze-smtp'), $site)) . '</p>'
-            /* translators: %s: date and time. */
-            . '<p style="color:#64748b;font-size:13px">' . esc_html(sprintf(__('Sent %s.', 'maze-smtp'), (string) $time)) . '</p>'
-            . '</body></html>';
-    }
 }

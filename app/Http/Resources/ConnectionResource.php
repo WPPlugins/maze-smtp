@@ -58,7 +58,8 @@ final class ConnectionResource
     public static function presentForAbility(Connection $connection, Connections $connections, TransportRegistry $transports, Settings $settings): array
     {
         $resource = self::present($connection, $connections, $transports, $settings);
-        unset($resource['settings']['username']);
+        // The sender's account address is withheld the same way: the SMTP username, and the Google account that signed in.
+        unset($resource['settings']['username'], $resource['settings']['oauth_account_email']);
 
         foreach (['name' => 80, 'mailer' => 32, 'from_email' => 254, 'from_name' => 80] as $field => $limit) {
             if (is_string($resource[$field]) && mb_strlen($resource[$field]) > $limit) {

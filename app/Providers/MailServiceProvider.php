@@ -22,6 +22,7 @@ use MazeSmtp\Mail\RetryWorker;
 use MazeSmtp\Mail\Routing\DefaultRouter;
 use MazeSmtp\Mail\Routing\Router;
 use MazeSmtp\Mail\SenderIdentity;
+use MazeSmtp\Mail\Transports\GoogleTransport;
 use MazeSmtp\Mail\Transports\MailgunTransport;
 use MazeSmtp\Mail\Transports\PhpMailTransport;
 use MazeSmtp\Mail\Transports\SmtpTransport;
@@ -45,6 +46,7 @@ class MailServiceProvider extends ServiceProvider
             new PhpMailTransport(),
             new SmtpTransport($app->make(Secrets::class)),
             new MailgunTransport($app->make(Secrets::class)),
+            $app->make(GoogleTransport::class),
         ]));
         $this->app->singleton(Connections::class);
         // The routing policy; an add-on replaces it by binding its own Router (see Routing\Router).

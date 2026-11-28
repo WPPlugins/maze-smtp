@@ -14,6 +14,7 @@ defined('ABSPATH') || exit;
 
 use Illuminate\MazeSmtp\Support\ServiceProvider;
 use Illuminate\MazeSmtp\WordPress\Admin\Admin;
+use MazeSmtp\OAuth\OAuthRedirectUri;
 
 /**
  * Registers the single MazeSMTP admin page the React app mounts into.
@@ -43,6 +44,7 @@ class AdminServiceProvider extends ServiceProvider
             ->mountId('maze-smtp-app')
             ->props(static fn (): array => [
                 'restRoot'   => esc_url_raw(rest_url(RouteServiceProvider::NAMESPACE . '/')),
+                'googleRedirectUri' => OAuthRedirectUri::google(),
                 'nonce'      => wp_create_nonce('wp_rest'),
                 'version'    => MAZE_SMTP_VERSION,
                 'apiVersion' => MAZE_SMTP_API_VERSION,

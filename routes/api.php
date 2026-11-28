@@ -12,6 +12,7 @@ defined('ABSPATH') || exit;
 
 use MazeSmtp\Http\Controllers\ConnectionController;
 use MazeSmtp\Http\Controllers\DashboardController;
+use MazeSmtp\Http\Controllers\GoogleOAuthController;
 use MazeSmtp\Http\Controllers\MessageController;
 use MazeSmtp\Http\Controllers\SettingsController;
 use MazeSmtp\Http\Controllers\TestEmailController;
@@ -33,3 +34,10 @@ $router->get('settings', [SettingsController::class, 'show']);
 $router->put('settings', [SettingsController::class, 'update']);
 
 $router->post('test-email', [TestEmailController::class, 'send']);
+
+$router->get('oauth/google/authorize', [GoogleOAuthController::class, 'startAuthorize']);
+// Public on purpose: Google's redirect, relayed by MazeSMTP's relay, carries no login cookie. The signed state, checked
+// in the action, is the proof. The route drops the group's `auth` middleware and its capability.
+$router->get('oauth/google/callback', [GoogleOAuthController::class, 'callback'])
+    ->withoutMiddleware('auth')
+    ->permission(static fn (): bool => true);

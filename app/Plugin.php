@@ -33,6 +33,7 @@ class Plugin extends BasePlugin
     protected array $providers = [
         Providers\AppServiceProvider::class,
         Providers\MailServiceProvider::class,
+        Providers\OAuthServiceProvider::class,
         Providers\RouteServiceProvider::class,
         Providers\AdminServiceProvider::class,
         Providers\AbilityServiceProvider::class,

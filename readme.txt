@@ -4,7 +4,7 @@ Tags: smtp, email, mailgun, email log, wp mail
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -103,6 +103,11 @@ Stored passwords and API keys are encrypted with those keys. Open the connection
 5. Settings: sending order, simulation mode, log retention and AI tools.
 
 == Changelog ==
+
+= 1.2.0 =
+* Added Google Workspace connections, sent through the Gmail API or SMTP, signed in from the connection screen.
+* Added an alert, sent once, when a Google connection needs to be signed in again.
+* Redesigned the test email: the subject names the connection, and the message includes a plain-text part.
 
 = 1.1.0 =
 * Improved the email dashboard with clearer delivery metrics and a WordPress.org review prompt.
