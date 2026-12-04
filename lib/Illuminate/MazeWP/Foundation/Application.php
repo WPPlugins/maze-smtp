@@ -21,7 +21,7 @@ class Application extends Container
     /**
      * The framework version; `composer.json`'s `version` and the `VERSION` file hold the same value (a test compares them).
      */
-    public const VERSION = '0.7.0';
+    public const VERSION = '0.8.0';
 
     /**
      * The base path for the plugin.

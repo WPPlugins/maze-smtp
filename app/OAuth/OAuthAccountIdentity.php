@@ -1,6 +1,6 @@
 <?php
 /**
- * Reads which Google account signed in.
+ * Reads which account signed in: the Google address from the id token, or the Microsoft address from Graph.
  *
  * @package MazeSmtp
  * @since   1.2.0
@@ -42,5 +42,37 @@ final class OAuthAccountIdentity
         $email   = is_array($claims) ? trim((string) ($claims['email'] ?? '')) : '';
 
         return is_email($email) ? strtolower($email) : '';
+    }
+
+    /**
+     * The address the Microsoft Graph profile reports for the signed-in account: `mail`, else `userPrincipalName`. A
+     * failed read gives an empty string. The sign-in still works without it, so a send-only tenant is not blocked
+     * (plan 004, choice 10).
+     *
+     * @since 1.3.0
+     */
+    public static function fromMicrosoftGraph(string $accessToken, \MazeSmtp\Support\Http\HttpClient $http): string
+    {
+        if ($accessToken === '') {
+            return '';
+        }
+
+        $response = $http->get('https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName', [
+            'timeout' => 10,
+            'headers' => ['Authorization' => 'Bearer ' . $accessToken, 'Accept' => 'application/json'],
+        ]);
+        if ($response->failed() || !$response->successful()) {
+            return '';
+        }
+
+        $body = $response->json();
+        foreach (['mail', 'userPrincipalName'] as $key) {
+            $value = trim((string) ($body[$key] ?? ''));
+            if ($value !== '' && is_email($value)) {
+                return strtolower($value);
+            }
+        }
+
+        return '';
     }
 }

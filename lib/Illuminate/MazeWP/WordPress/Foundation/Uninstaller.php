@@ -153,6 +153,47 @@ class Uninstaller
     }
 
     /**
+     * Delete the plugin's rows from the shared `illuminate_maze_revisions` table. That table records each revision
+     * under its model class (`model_type`), not under a plugin slug, so the plugin names the namespace its models
+     * live in, for example `MyPlugin\Models\` or `MyPlugin\`. Nothing happens when the table does not exist.
+     *
+     * Without this, a deleted plugin's revisions stay on the site and keep {@see dropSharedTablesIfUnused()} from
+     * ever dropping the shared tables.
+     *
+     * @since 0.8.0
+     *
+     * @param string $modelNamespace The namespace prefix of the plugin's model classes.
+     *
+     * @throws \InvalidArgumentException When the namespace is not a PHP namespace.
+     */
+    public function clearRevisions(string $modelNamespace): void
+    {
+        $namespace = trim($modelNamespace, '\\');
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $namespace) !== 1) {
+            throw new \InvalidArgumentException(
+                sprintf('Invalid model namespace: %s', $modelNamespace) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text stays context-neutral; renderers escape or encode at the output boundary.
+            );
+        }
+
+        if (!$this->driver->tableExists('illuminate_maze_revisions')) {
+            return;
+        }
+
+        $table   = $this->driver->getTable('illuminate_maze_revisions');
+        $escape  = \Illuminate\MazeSmtp\Database\Query\Grammars\Grammar::LIKE_ESCAPE;
+        $pattern = \Illuminate\MazeSmtp\Database\Query\Grammars\Grammar::escapeLike($namespace . '\\') . '%';
+
+        $result = $this->driver->statement(
+            "DELETE FROM `{$table}` WHERE model_type LIKE %s ESCAPE '{$escape}'",
+            [$pattern]
+        );
+
+        if ($result === false) {
+            $this->reportFailure("Illuminate Maze Uninstaller Error: Failed to clear revisions for {$namespace}. Error: " . $this->driver->lastError());
+        }
+    }
+
+    /**
      * Delete WordPress options and transients whose names start with the given prefix.
      *
      * Covers `{prefix}*`, `_transient_{prefix}*`, `_transient_timeout_{prefix}*` and the
@@ -242,10 +283,14 @@ class Uninstaller
     /**
      * Full cleanup for a plugin: remove tables, migrations, options, and shared data.
      *
-     * @param string        $pluginSlug The plugin slug
-     * @param array<string> $tables     Plugin-specific table names (without prefix)
+     * @since 0.8.0 Takes the model namespace whose revisions are cleared.
+     *
+     * @param string        $pluginSlug     The plugin slug
+     * @param array<string> $tables         Plugin-specific table names (without prefix)
+     * @param string|null   $modelNamespace The plugin's model namespace; its rows in `illuminate_maze_revisions` are
+     *                                      cleared ({@see clearRevisions()}). Null leaves revisions alone.
      */
-    public function fullCleanup(string $pluginSlug, array $tables = []): void
+    public function fullCleanup(string $pluginSlug, array $tables = [], ?string $modelNamespace = null): void
     {
         // Drop plugin-specific tables
         if (!empty($tables)) {
@@ -261,6 +306,10 @@ class Uninstaller
         // Clear jobs (only plugins using the queue component create this table)
         if ($this->driver->tableExists('illuminate_maze_jobs')) {
             $this->clearSharedData('illuminate_maze_jobs', $pluginSlug);
+        }
+
+        if ($modelNamespace !== null) {
+            $this->clearRevisions($modelNamespace);
         }
     }
 

@@ -4,27 +4,29 @@ Tags: smtp, email, mailgun, email log, wp mail
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Send WordPress email through SMTP, Mailgun or PHP mail, with a full delivery log, automatic retries and a fallback connection.
+Send WordPress email through SMTP, Google Workspace, Microsoft 365, Mailgun or PHP mail, with a delivery log, retries and a fallback.
 
 == Description ==
 
-MazeSMTP takes over the email your site sends with `wp_mail()` and delivers it through a connection you choose. Every message is logged with its headers, its body and what happened on each try.
+MazeSMTP takes over the email your site sends with `wp_mail()` and delivers it through a connection you choose. Every message is logged with its headers, body and each attempt.
 
 **Connections**
 
 * **SMTP**: any SMTP server, with STARTTLS, SSL/TLS or no encryption, with or without a login.
+* **Google Workspace**: Gmail through the Gmail API, or SMTP with an app password.
+* **Microsoft 365**: Outlook and Microsoft 365 mail through Microsoft Graph, with your own Entra app.
 * **Mailgun**: Mailgun's HTTP API, US or EU region. Useful where the host blocks SMTP ports.
 * **PHP mail**: the server's own `mail()` function, as WordPress uses by default.
 
-Each connection sends as exactly one sender address. A message whose From matches a connection's sender goes through that connection; everything else goes through the default connection.
+Each connection sends as one sender address. A message whose From matches a connection's sender uses that connection; anything else uses the default connection.
 
 **Delivery you can rely on**
 
-* When an attempt fails for a temporary reason (the server cannot be reached, a login is refused, a rate limit), MazeSMTP tries up to three more times: the fallback connection at once, then after 5 and 15 minutes (without a fallback: after 1, 5 and 15 minutes). No message gets more than four tries.
+* A temporary failure (the server cannot be reached, a login is refused, a rate limit) is tried up to three more times: on the fallback connection at once, then after 5 and 15 minutes (without a fallback: after 1, 5 and 15 minutes). No message gets more than four tries.
 * Refused recipients and rejected content fail at once, because trying again would not help.
 * A message is never lost because a page request stopped mid-send: the next run of WP-Cron picks it up.
 * Simulation mode logs every message and sends nothing, for staging sites and tests.
@@ -32,27 +34,45 @@ Each connection sends as exactly one sender address. A message whose From matche
 **Email log**
 
 * Search and filter by status, connection and date.
-* Each message shows its sender, recipients, the plugin or theme that sent it, MIME headers with credential-like values masked, the HTML body (shown in a sandbox that blocks scripts and remote images) and every attempt, including the SMTP conversation or the Mailgun reply.
-* Delete one message, a selection, everything matching a filter, or everything. Old messages are deleted automatically after the number of days you choose.
+* Each message shows its sender, recipients, the plugin or theme that sent it, masked MIME headers, the HTML body (in a sandbox that blocks scripts and remote images) and every attempt, with the SMTP or Mailgun reply.
+* Delete one message, a selection, everything matching a filter, or everything. Old messages are deleted after the number of days you choose.
 
 **AI abilities (optional, off by default)**
 
-On WordPress 6.9 or later, MazeSMTP can register its tools with the WordPress Abilities API so that compatible AI integrations can use them. Turn it on under MazeSMTP → Settings → "Enable AI abilities".
+On WordPress 6.9 or later, MazeSMTP can register its tools with the WordPress Abilities API for compatible AI integrations. Turn it on under MazeSMTP → Settings → "Enable AI abilities".
 
-* Read-only abilities list your connections with their health (no credentials are returned), list the email log with masked recipients, and explain why a message failed.
-* A separate switch, "Allow test emails", adds one action: sending a test email through a connection, limited to one per connection per minute.
-* Every ability requires a signed-in user with the `manage_options` capability. While the setting is off, MazeSMTP registers nothing with the Abilities API.
+* Read-only abilities list your connections and their health (no credentials), the email log with masked recipients, and why a message failed.
+* A separate switch, "Allow test emails", adds one action: a test email through a connection, limited to one per connection per minute.
+* Every ability requires a signed-in user with the `manage_options` capability. While the setting is off, nothing is registered with the Abilities API.
 
 == External services ==
 
-MazeSMTP sends email only through the connections you set up. It contacts no other service: no tracking, no usage statistics, no remote fonts or scripts.
+MazeSMTP sends email only through your connections and contacts only the services below. It has no tracking, usage statistics, or remote fonts or scripts.
 
 **Mailgun** (only when you add a Mailgun connection)
 
 * What it is: Mailgun's email API, used to deliver your site's email.
 * When: every time an email is sent through that connection, including test emails and retries.
-* What is sent: the complete email (sender, recipients including Bcc, subject, headers, body and attachments) and your Mailgun API key for authentication. It is sent to `api.mailgun.net` (US region) or `api.eu.mailgun.net` (EU region).
+* What is sent: the complete email (sender, recipients including Bcc, subject, headers, body and attachments) and your Mailgun API key. It goes to `api.mailgun.net` (US) or `api.eu.mailgun.net` (EU).
 * Provided by Mailgun Technologies, Inc.: [Terms of Service](https://www.mailgun.com/legal/terms/), [Privacy Policy](https://www.mailgun.com/legal/privacy-policy/).
+
+**Google Workspace** (only when you add a Google Workspace connection)
+
+* What it is: Google's sign-in service and the Gmail API.
+* When: at sign-in, at each token refresh, and for every email sent.
+* What is sent: the complete email to `gmail.googleapis.com` (Gmail API mode), or the email and your app password to `smtp.gmail.com` (SMTP mode). Sign-in and token refresh go to `accounts.google.com` and `oauth2.googleapis.com`, with your client secret.
+* Provided by Google LLC: [Terms of Service](https://policies.google.com/terms), [Privacy Policy](https://policies.google.com/privacy).
+
+**Microsoft 365** (only when you add a Microsoft 365 connection)
+
+* What it is: Microsoft Entra sign-in and Microsoft Graph, for Outlook and Microsoft 365 mail.
+* When: at sign-in, at each token refresh, and for every email sent.
+* What is sent: the complete email to `graph.microsoft.com`. Sign-in and token requests go to `login.microsoftonline.com` with your app's Client ID and secret. The account address is read from Microsoft Graph.
+* Provided by Microsoft Corporation: [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement/), [Privacy Statement](https://privacy.microsoft.com/en-US/privacystatement).
+
+**The sign-in relay** (only with Google or Microsoft 365)
+
+* Google and Microsoft return the sign-in to `oauth.mazesmtp.com`, which relays the code and state to your site, storing neither.
 
 **Your SMTP server** (only when you add an SMTP connection)
 
@@ -60,12 +80,12 @@ The complete email and the login you entered are sent to the SMTP server you con
 
 == Privacy ==
 
-The email log is stored in your site's database. Message content is sent only to the SMTP server or Mailgun connection you configure.
+The email log is stored in your site's database. Message content goes only to the connection you configure, as listed under External services.
 
-* The log keeps each message's sender, recipients, subject, headers and body. Password-reset links, activation keys, credential-like headers and similar known secrets are masked in the log; the email that is sent is not changed.
-* While a temporary failure is waiting to be retried, the original message is held in the database so MazeSMTP can resend it unchanged. This retry payload is removed when the message reaches a final state; the separately stored log body is redacted.
+* The log keeps each message's sender, recipients, subject, headers and body, with password-reset links, activation keys and credential-like headers masked. The sent email is not changed.
+* While a temporary failure waits for a retry, the original message is held in the database so it can be resent unchanged. That copy is removed at the final state; the stored log body is redacted.
 * Logs are deleted after 30 days by default (Settings → Keep logs for). You can also delete them at any time from the Email log.
-* SMTP passwords and Mailgun API keys are encrypted using secret material from `wp-config.php`; a database-only dump does not contain the encryption key. If the site's WordPress keys are missing or are still the default placeholders, define a random `MAZE_SMTP_SECRET_KEY` of at least 32 characters in `wp-config.php` before saving connection credentials.
+* SMTP passwords, Mailgun API keys, Google and Microsoft 365 client secrets and sign-in tokens are encrypted with secret material from `wp-config.php`, so a database-only dump cannot read them. If that material is missing or a default placeholder, define a random `MAZE_SMTP_SECRET_KEY` of at least 32 characters in `wp-config.php` before saving credentials.
 * When the plugin is deleted, its data is kept.
 
 == Installation ==
@@ -104,9 +124,15 @@ Stored passwords and API keys are encrypted with those keys. Open the connection
 
 == Changelog ==
 
+= 1.3.0 =
+* Added Microsoft 365 connections, sent through Microsoft Graph with your own Entra app.
+* Added a check of the Microsoft 365 app details with Microsoft.
+* Added a shared-mailbox option for Microsoft 365 connections.
+* Added a warning when a Microsoft 365 From address differs from the signed-in account.
+* Added each mailer's logo to the Add a connection dialog.
+
 = 1.2.0 =
 * Added Google Workspace connections, sent through the Gmail API or SMTP, signed in from the connection screen.
-* Added an alert, sent once, when a Google connection needs to be signed in again.
 * Redesigned the test email: the subject names the connection, and the message includes a plain-text part.
 
 = 1.1.0 =

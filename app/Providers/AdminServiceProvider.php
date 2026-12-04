@@ -45,6 +45,7 @@ class AdminServiceProvider extends ServiceProvider
             ->props(static fn (): array => [
                 'restRoot'   => esc_url_raw(rest_url(RouteServiceProvider::NAMESPACE . '/')),
                 'googleRedirectUri' => OAuthRedirectUri::google(),
+                'microsoftRedirectUri' => OAuthRedirectUri::microsoft(),
                 'nonce'      => wp_create_nonce('wp_rest'),
                 'version'    => MAZE_SMTP_VERSION,
                 'apiVersion' => MAZE_SMTP_API_VERSION,

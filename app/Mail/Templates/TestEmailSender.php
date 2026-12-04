@@ -104,10 +104,11 @@ final class TestEmailSender
     public static function mailerLabel(Connection $connection): string
     {
         return match ($connection->mailer) {
-            'google'  => __('Google Workspace', 'maze-smtp'),
-            'mailgun' => __('Mailgun', 'maze-smtp'),
-            'smtp'    => __('SMTP', 'maze-smtp'),
-            'php'     => __('WordPress mail', 'maze-smtp'),
+            'google'    => __('Google Workspace', 'maze-smtp'),
+            'microsoft' => __('Microsoft 365', 'maze-smtp'),
+            'mailgun'   => __('Mailgun', 'maze-smtp'),
+            'smtp'      => __('SMTP', 'maze-smtp'),
+            'php'       => __('WordPress mail', 'maze-smtp'),
             default   => (string) $connection->mailer,
         };
     }
@@ -120,8 +121,9 @@ final class TestEmailSender
     public static function modeLabel(Connection $connection): string
     {
         return match ($connection->mailer) {
-            'google'  => (string) $connection->setting('mode', 'smtp') === 'api' ? __('Gmail API', 'maze-smtp') : __('SMTP', 'maze-smtp'),
-            'mailgun' => __('Mailgun API', 'maze-smtp'),
+            'google'    => (string) $connection->setting('mode', 'smtp') === 'api' ? __('Gmail API', 'maze-smtp') : __('SMTP', 'maze-smtp'),
+            'microsoft' => __('Microsoft Graph', 'maze-smtp'),
+            'mailgun'   => __('Mailgun API', 'maze-smtp'),
             'smtp'    => __('SMTP', 'maze-smtp'),
             default   => __('WordPress default', 'maze-smtp'),
         };

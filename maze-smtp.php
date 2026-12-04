@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       MazeSMTP
- * Description:       Reliable WordPress email through PHP mail, SMTP or Mailgun, with a full delivery log, automatic retries and a fallback connection.
- * Version:           1.2.0
+ * Description:       Reliable WordPress email through PHP mail, SMTP, Mailgun, Google Workspace or Microsoft 365, with a full delivery log, automatic retries and a fallback connection.
+ * Version:           1.3.0
  * Author:            MazeWP
  * Text Domain:       maze-smtp
  * Requires PHP:      8.1
@@ -18,7 +18,7 @@ declare(strict_types=1);
 
 defined('ABSPATH') || exit;
 
-define('MAZE_SMTP_VERSION', '1.2.0');
+define('MAZE_SMTP_VERSION', '1.3.0');
 define('MAZE_SMTP_FILE', __FILE__);
 define('MAZE_SMTP_PATH', plugin_dir_path(__FILE__));
 

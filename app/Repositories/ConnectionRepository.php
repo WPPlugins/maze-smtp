@@ -146,6 +146,20 @@ final class ConnectionRepository
         });
     }
 
+    /**
+     * Run the work while no other request refreshes this connection's sign-in. Answers `[false, null]` when another
+     * request holds the lock, so the caller waits and reads the connection again.
+     *
+     * @since 1.3.0
+     * @template T
+     * @param callable(): T $work
+     * @return array{0: bool, 1: T|null}
+     */
+    public function attemptRefresh(int $id, callable $work): array
+    {
+        return $this->lock->attempt('refresh-' . $id, $work);
+    }
+
     public function delete(int $id): bool
     {
         return $this->withWriteLock(function () use ($id): bool {

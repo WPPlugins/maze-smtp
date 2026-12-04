@@ -228,13 +228,33 @@ class Vite
             return $this->normalizeDevServerUrl($this->configuredDevServerUrl, true);
         }
 
-        if ($this->hotFilePath === null || !is_readable($this->hotFilePath)) {
+        if ($this->hotFilePath === null || !static::hotFileAllowed() || !is_readable($this->hotFilePath)) {
             return null;
         }
 
         $url = file_get_contents($this->hotFilePath);
 
         return is_string($url) ? $this->normalizeDevServerUrl(trim($url), false) : null;
+    }
+
+    /**
+     * Whether a hot file may switch the site to a dev server: on any site that is not `production`
+     * (`wp_get_environment_type()`), or on a production one with `WP_DEBUG` on. A marker left in a release package
+     * must not point a live site at a developer's server. An explicit `dev_server_url` is not affected.
+     *
+     * @since 0.8.0
+     */
+    protected static function hotFileAllowed(): bool
+    {
+        if (\defined('WP_DEBUG') && \constant('WP_DEBUG')) {
+            return true;
+        }
+
+        if (!\function_exists('wp_get_environment_type')) {
+            return true;
+        }
+
+        return wp_get_environment_type() !== 'production';
     }
 
     /**

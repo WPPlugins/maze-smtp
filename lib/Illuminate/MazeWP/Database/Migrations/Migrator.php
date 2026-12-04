@@ -80,6 +80,13 @@ class Migrator
     protected bool $schemaChecked = false;
 
     /**
+     * Whether the last run() found the migration lock held by another request.
+     *
+     * @since 0.8.0
+     */
+    protected bool $skipped = false;
+
+    /**
      * Create a new migration runner.
      *
      * @param array<string, class-string<Migration>> $migrations
@@ -288,9 +295,18 @@ class Migrator
             return;
         }
 
+        // An existing table is only upgraded: dbDelta() would try the unique key before ensureUniqueKey() can check
+        // for duplicate rows, and fail on them. A new table has no duplicates, so its statement carries the key.
+        if ($this->tableExists()) {
+            $this->upgradeTable();
+
+            return;
+        }
+
         $charset = $this->driver->getCharsetCollate();
 
-        $sql = "CREATE TABLE IF NOT EXISTS {$this->tableName} (
+        // No `IF NOT EXISTS`: dbDelta() reads the word after `CREATE TABLE` as the table name.
+        $sql = "CREATE TABLE {$this->tableName} (
             id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
             migration varchar(255) NOT NULL,
             plugin varchar(100) NOT NULL DEFAULT 'core',
@@ -310,8 +326,12 @@ class Migrator
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         \dbDelta($sql);
 
-        // Upgrade existing table if columns are missing
-        $this->upgradeTable();
+        // dbDelta() reports nothing on failure: the table existing afterwards is the proof.
+        if (!$this->tableExists()) {
+            throw new \Illuminate\MazeSmtp\Database\QueryException(sprintf('Creating the table %s failed: %s', $this->tableName, $this->driver->lastError() ?: 'dbDelta() did not create it')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text stays context-neutral; renderers escape or encode at the output boundary.
+        }
+
+        $this->schemaChecked = true;
     }
 
     /**
@@ -403,10 +423,25 @@ class Migrator
     {
         // One runner at a time on this database, across every plugin (they share the framework's tables): a
         // second activation or a parallel request waits its turn by not running instead of racing the DDL.
+        $this->skipped = false;
+
         [$locked, $migrated] = (new \Illuminate\MazeSmtp\Cache\DatabaseLock($this->driver, 'illuminate_maze'))
             ->attempt('migrations', fn (): array => $this->runPending());
 
+        $this->skipped = !$locked;
+
         return $locked ? (array) $migrated : [];
+    }
+
+    /**
+     * Whether the last {@see run()} did nothing because another request held the migration lock. Its pending
+     * migrations are still pending; a caller that records "migrated" state must not record it after a skip.
+     *
+     * @since 0.8.0
+     */
+    public function wasSkipped(): bool
+    {
+        return $this->skipped;
     }
 
     /**
@@ -647,6 +682,8 @@ class Migrator
 
     /**
      * Check if migrations table exists.
+     *
+     * @phpstan-impure
      */
     protected function tableExists(): bool
     {

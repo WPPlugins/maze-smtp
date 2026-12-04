@@ -70,6 +70,11 @@ class MigrateCommand extends Command
         $runner = $this->getRunner();
         $migrated = $runner->run();
 
+        if ($runner->wasSkipped()) {
+            $this->warning('Another request is running migrations; nothing ran. Try again shortly.');
+            return;
+        }
+
         if (empty($migrated)) {
             $this->info('Nothing to migrate.');
             return;

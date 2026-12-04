@@ -17,8 +17,8 @@ use Illuminate\MazeSmtp\Http\Request;
 use Illuminate\MazeSmtp\Http\Response;
 use Illuminate\MazeSmtp\Routing\Controller;
 use MazeSmtp\Models\Connection;
-use MazeSmtp\OAuth\GoogleConnectionState;
-use MazeSmtp\OAuth\GoogleLifecycle;
+use MazeSmtp\OAuth\OAuthConnectionState;
+use MazeSmtp\OAuth\OAuthLifecycle;
 use MazeSmtp\OAuth\GoogleOAuth;
 use MazeSmtp\OAuth\OAuthProviderRegistry;
 use MazeSmtp\OAuth\OAuthRedirectUri;
@@ -38,9 +38,9 @@ class GoogleOAuthController extends Controller
     public function __construct(
         protected ConnectionRepository $connections,
         protected GoogleOAuth $oauth,
-        protected GoogleConnectionState $state,
+        protected OAuthConnectionState $state,
         protected OAuthReturnGuard $guard,
-        protected GoogleLifecycle $lifecycle,
+        protected OAuthLifecycle $lifecycle,
     ) {
         parent::__construct();
     }

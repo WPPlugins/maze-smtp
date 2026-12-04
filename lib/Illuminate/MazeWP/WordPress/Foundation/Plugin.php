@@ -301,10 +301,19 @@ abstract class Plugin
      * A fresh runner each time: its table names follow the site that is current now.
      *
      * @since 0.2.0
+     * @since 0.8.0 The version is not recorded when another request held the migration lock.
      */
     public function migrate(): void
     {
-        $this->migrationRunner()->run();
+        $runner = $this->migrationRunner();
+        $runner->run();
+
+        // Another request held the migration lock, so nothing ran: leave the version unrecorded and let the next
+        // request's maybeUpgrade() run the pending migrations.
+        if ($runner->wasSkipped()) {
+            return;
+        }
+
         $this->app->make(\Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository::class)
             ->set(self::SCHEMA_VERSION_KEY, $this->app->pluginVersion(), 'yes');
     }

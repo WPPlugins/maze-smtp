@@ -23,7 +23,7 @@ use MazeSmtp\Support\Secrets;
  *
  * @since 1.2.0
  */
-final class GoogleConnectionState
+final class OAuthConnectionState
 {
     /** Refresh when the access token has less than this many seconds left. */
     public const REFRESH_LEEWAY = 300;
@@ -128,7 +128,7 @@ final class GoogleConnectionState
      * Pause the connection: it is skipped for sending until the owner reconnects.
      *
      * @since 1.2.0
-     * @return bool `true` when this call paused it; `false` when it was already paused (no second alert).
+     * @return bool `true` when this call paused it; `false` when it was already paused (no second pause is recorded).
      */
     public function pause(Connection $connection, string $reason): bool
     {

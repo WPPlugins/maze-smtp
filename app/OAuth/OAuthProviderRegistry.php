@@ -13,13 +13,15 @@ namespace MazeSmtp\OAuth;
 defined('ABSPATH') || exit;
 
 /**
- * Only Google is registered in 1.2.0. Microsoft and other providers come in later releases, each as one entry here.
+ * Google (1.2.0) and Microsoft 365 (1.3.0) are registered. A provider comes in as one entry here.
  *
  * @since 1.2.0
  */
 final class OAuthProviderRegistry
 {
     public const GOOGLE = 'google';
+
+    public const MICROSOFT = 'microsoft';
 
     /**
      * @since 1.2.0
@@ -28,7 +30,8 @@ final class OAuthProviderRegistry
     public static function providers(): array
     {
         return [
-            self::GOOGLE => ['label' => 'Google Workspace', 'mailer' => 'google'],
+            self::GOOGLE    => ['label' => 'Google Workspace', 'mailer' => 'google'],
+            self::MICROSOFT => ['label' => 'Microsoft 365', 'mailer' => 'microsoft'],
         ];
     }
 

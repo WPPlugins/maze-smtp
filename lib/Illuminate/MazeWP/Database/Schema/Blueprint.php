@@ -521,7 +521,12 @@ class Blueprint
         foreach ($this->indexes as $index) {
             $columns = implode(', ', array_map(fn (string $c) => $this->wrapIdentifier($c), $index['columns']));
             $name = implode('_', $index['columns']) . '_' . strtolower($index['type']);
-            $type = $index['type'] === 'INDEX' ? 'KEY' : $index['type'];
+            // dbDelta() parses only `KEY`, `UNIQUE KEY` and `PRIMARY KEY` lines; a bare `UNIQUE` breaks it on an existing table.
+            $type = match ($index['type']) {
+                'INDEX'  => 'KEY',
+                'UNIQUE' => 'UNIQUE KEY',
+                default  => $index['type'],
+            };
             $definitions[] = "{$type} {$name} ({$columns})";
         }
 

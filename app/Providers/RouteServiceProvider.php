@@ -52,15 +52,9 @@ class RouteServiceProvider extends ServiceProvider
         $router->aliasMiddleware('auth', Authenticate::class);
 
         $routes = maze_smtp()->basePath('routes/api.php');
-        // A feature with its own admin endpoints names its route file `*Routes.php` in app/Alerts/; the files load inside
-        // the same `auth` group.
-        $features = glob(maze_smtp()->basePath('app/Alerts/*Routes.php')) ?: [];
-        $router->middleware('auth')->can($capability)->group(function (Router $r) use ($routes, $features): void {
+        $router->middleware('auth')->can($capability)->group(function (Router $r) use ($routes): void {
             $router = $r;
             require $routes;
-            foreach ($features as $featureRoutes) {
-                require $featureRoutes;
-            }
         });
 
         return $router;

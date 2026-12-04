@@ -24,6 +24,7 @@ use MazeSmtp\Mail\Routing\Router;
 use MazeSmtp\Mail\SenderIdentity;
 use MazeSmtp\Mail\Transports\GoogleTransport;
 use MazeSmtp\Mail\Transports\MailgunTransport;
+use MazeSmtp\Mail\Transports\MicrosoftTransport;
 use MazeSmtp\Mail\Transports\PhpMailTransport;
 use MazeSmtp\Mail\Transports\SmtpTransport;
 use MazeSmtp\Mail\Transports\TransportRegistry;
@@ -47,6 +48,7 @@ class MailServiceProvider extends ServiceProvider
             new SmtpTransport($app->make(Secrets::class)),
             new MailgunTransport($app->make(Secrets::class)),
             $app->make(GoogleTransport::class),
+            $app->make(MicrosoftTransport::class),
         ]));
         $this->app->singleton(Connections::class);
         // The routing policy; an add-on replaces it by binding its own Router (see Routing\Router).

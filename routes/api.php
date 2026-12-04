@@ -14,6 +14,7 @@ use MazeSmtp\Http\Controllers\ConnectionController;
 use MazeSmtp\Http\Controllers\DashboardController;
 use MazeSmtp\Http\Controllers\GoogleOAuthController;
 use MazeSmtp\Http\Controllers\MessageController;
+use MazeSmtp\Http\Controllers\MicrosoftOAuthController;
 use MazeSmtp\Http\Controllers\SettingsController;
 use MazeSmtp\Http\Controllers\TestEmailController;
 
@@ -39,5 +40,12 @@ $router->get('oauth/google/authorize', [GoogleOAuthController::class, 'startAuth
 // Public on purpose: Google's redirect, relayed by MazeSMTP's relay, carries no login cookie. The signed state, checked
 // in the action, is the proof. The route drops the group's `auth` middleware and its capability.
 $router->get('oauth/google/callback', [GoogleOAuthController::class, 'callback'])
+    ->withoutMiddleware('auth')
+    ->permission(static fn (): bool => true);
+
+$router->get('oauth/microsoft/authorize', [MicrosoftOAuthController::class, 'startAuthorize']);
+$router->post('oauth/microsoft/check', [MicrosoftOAuthController::class, 'check']);
+// Public on purpose, as the Google callback is: Microsoft's redirect, relayed by MazeSMTP's relay, carries no login cookie.
+$router->get('oauth/microsoft/callback', [MicrosoftOAuthController::class, 'callback'])
     ->withoutMiddleware('auth')
     ->permission(static fn (): bool => true);

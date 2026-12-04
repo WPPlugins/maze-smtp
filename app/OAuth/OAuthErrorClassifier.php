@@ -44,15 +44,18 @@ final class OAuthErrorClassifier
         $code    = strtolower(trim($code));
         $message = strtolower(trim($message));
 
-        if (in_array($code, self::EXPIRED_CODES, true) || preg_match('/token.*revoked|refresh.*expired/', $message) === 1) {
+        // AADSTS700082: a Microsoft refresh token expired from inactivity.
+        if (in_array($code, self::EXPIRED_CODES, true) || preg_match('/token.*revoked|refresh.*expired|aadsts700082/', $message) === 1) {
             return ['code' => self::EXPIRED, 'failure' => FailureClass::Auth, 'recoverable' => false];
         }
 
-        if (in_array($code, self::GRANT_CODES, true)) {
+        // AADSTS65001: a Microsoft user or administrator has not consented, so the grant no longer applies.
+        if (in_array($code, self::GRANT_CODES, true) || preg_match('/aadsts65001/', $message) === 1) {
             return ['code' => self::INVALID_GRANT, 'failure' => FailureClass::Auth, 'recoverable' => false];
         }
 
-        if (preg_match('/rate_?limit|too_many|429|dailylimit/', $code . ' ' . $message) === 1) {
+        // AADSTS9002138: Microsoft throttled the request.
+        if (preg_match('/rate_?limit|too_many|429|dailylimit|throttl|aadsts9002138/', $code . ' ' . $message) === 1) {
             return ['code' => self::RATE_LIMIT, 'failure' => FailureClass::RateLimited, 'recoverable' => true];
         }
 

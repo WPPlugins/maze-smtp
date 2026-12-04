@@ -1,6 +1,6 @@
 <?php
 /**
- * The outgoing HTTP contract used by the Google sign-in and the alert channel.
+ * The outgoing HTTP contract used by the Google and Microsoft 365 sign-ins and their API calls.
  *
  * @package MazeSmtp
  * @since   1.2.0

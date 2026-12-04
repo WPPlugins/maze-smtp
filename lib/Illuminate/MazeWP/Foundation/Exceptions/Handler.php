@@ -16,7 +16,7 @@ use Throwable;
 /**
  * Reports a throwable to the plugin's `core` log channel (PHP's error log while that channel is off) and
  * renders it as a response: an exception code from 400 to 599 is the status, anything else is 500, and a
- * 5xx answer carries no internals unless WP_DEBUG is on.
+ * 5xx answer carries no internals unless WP_DEBUG and WP_DEBUG_DISPLAY are on and the user can manage_options.
  */
 class Handler
 {
@@ -144,7 +144,7 @@ class Handler
             $payload['code'] = 'not_found';
         }
 
-        if ($this->app->isDebug()) {
+        if ($this->showsDetails()) {
             $payload['exception'] = get_class($e);
             $payload['file'] = $e->getFile();
             $payload['line'] = $e->getLine();
@@ -185,7 +185,7 @@ class Handler
             return 'Not found.';
         }
 
-        if ($this->getStatusCode($e) >= 500 && !$this->app->isDebug()) {
+        if ($this->getStatusCode($e) >= 500 && !$this->showsDetails()) {
             return 'Something went wrong on the server.';
         }
 
@@ -202,7 +202,7 @@ class Handler
         $statusCode = $this->getStatusCode($e);
         $message = $e->getMessage();
 
-        if (!$this->app->isDebug()) {
+        if (!$this->showsDetails()) {
             $message = match ($statusCode) {
                 404 => 'Not Found',
                 403 => 'Forbidden',
@@ -223,6 +223,34 @@ class Handler
             </body>
             </html>
         ";
+    }
+
+    /**
+     * Whether an error answer may carry the exception's own message, class, file, line and trace: debug mode,
+     * and {@see detailsAllowed()}.
+     *
+     * @since 0.8.0 Debug mode alone no longer shows them.
+     */
+    protected function showsDetails(): bool
+    {
+        return $this->app->isDebug() && static::detailsAllowed();
+    }
+
+    /**
+     * Whether the site lets the current visitor see error internals: `WP_DEBUG_DISPLAY` is not switched off
+     * (WordPress treats an undefined constant as on), and the current user can `manage_options`. A site that runs
+     * `WP_DEBUG` with display off, or an anonymous REST caller, gets the generic sentence only.
+     *
+     * @since 0.8.0
+     */
+    public static function detailsAllowed(): bool
+    {
+        if (\defined('WP_DEBUG_DISPLAY') && !\constant('WP_DEBUG_DISPLAY')) {
+            return false;
+        }
+
+        // Before pluggable.php loads (an error while plugin files are included) there is no current user to ask.
+        return \function_exists('current_user_can') && \function_exists('wp_get_current_user') && current_user_can('manage_options');
     }
 
     /**

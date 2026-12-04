@@ -18,6 +18,7 @@ use Illuminate\MazeSmtp\Support\ServiceProvider;
 use Illuminate\MazeSmtp\WordPress\Hooks\HookRegistry;
 use Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository;
 use MazeSmtp\Repositories\ConnectionRepository;
+use MazeSmtp\Support\RetiredRecords;
 use MazeSmtp\Support\Settings;
 
 /**
@@ -60,5 +61,11 @@ class AppServiceProvider extends ServiceProvider
         add_action('plugins_loaded', static function (): void {
             do_action('maze_smtp_loaded', MAZE_SMTP_API_VERSION);
         }, 20);
+
+        // After an upgrade, the first admin request deletes the record of the retired alert once (decision 012).
+        $app = $this->app;
+        add_action('admin_init', static function () use ($app): void {
+            RetiredRecords::clearOnce($app->make(SettingsRepository::class));
+        });
     }
 }

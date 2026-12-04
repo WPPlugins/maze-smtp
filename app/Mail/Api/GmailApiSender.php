@@ -13,7 +13,7 @@ namespace MazeSmtp\Mail\Api;
 defined('ABSPATH') || exit;
 
 use MazeSmtp\Mail\FailureClass;
-use MazeSmtp\OAuth\GoogleConnectionState;
+use MazeSmtp\OAuth\OAuthConnectionState;
 use MazeSmtp\OAuth\GoogleOAuth;
 use MazeSmtp\OAuth\OAuthErrorClassifier;
 use MazeSmtp\Support\Http\HttpClient;
@@ -48,7 +48,7 @@ final class GmailApiSender
         $token        = $credentials['access_token'];
         $expiresAt    = $credentials['token_expires_at'];
 
-        $needsRefresh = $token === '' || $expiresAt <= 0 || $expiresAt - GoogleConnectionState::REFRESH_LEEWAY <= $now;
+        $needsRefresh = $token === '' || $expiresAt <= 0 || $expiresAt - OAuthConnectionState::REFRESH_LEEWAY <= $now;
         if ($needsRefresh) {
             $refreshed = $this->refresh($credentials);
             if ($refreshed['ok'] === false) {

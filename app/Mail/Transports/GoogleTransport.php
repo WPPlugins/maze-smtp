@@ -16,8 +16,8 @@ use MazeSmtp\Mail\Api\GmailApiSender;
 use MazeSmtp\Mail\FailureClass;
 use MazeSmtp\Mail\TransportResult;
 use MazeSmtp\Models\Connection;
-use MazeSmtp\OAuth\GoogleConnectionState;
-use MazeSmtp\OAuth\GoogleLifecycle;
+use MazeSmtp\OAuth\OAuthConnectionState;
+use MazeSmtp\OAuth\OAuthLifecycle;
 use MazeSmtp\OAuth\OAuthRedirectUri;
 use MazeSmtp\Support\Secrets;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
@@ -31,7 +31,7 @@ use PHPMailer\PHPMailer\PHPMailer;
  * Settings, `smtp` mode: `mode`, `preset`, `username` (the full Google address) and `password` (an app password,
  * encrypted), plus the `host`, `port`, `encryption` and `auth` values the preset sets.
  * Settings, `api` mode: `mode`, `client_id`, `client_secret` (encrypted) and the sign-in fields kept by
- * {@see GoogleConnectionState}.
+ * {@see OAuthConnectionState}.
  *
  * @since 1.2.0
  */
@@ -50,14 +50,14 @@ class GoogleTransport implements Transport
     public const MODES = ['smtp', 'api'];
 
     /** Settings a new API connection starts without; an edit that keeps the same client keeps them. */
-    private const SIGN_IN_KEYS = GoogleConnectionState::SIGN_IN_KEYS;
+    private const SIGN_IN_KEYS = OAuthConnectionState::SIGN_IN_KEYS;
 
     public function __construct(
         protected Secrets $secrets,
         protected SmtpTransport $smtp,
         protected GmailApiSender $api,
-        protected GoogleConnectionState $state,
-        protected GoogleLifecycle $lifecycle,
+        protected OAuthConnectionState $state,
+        protected OAuthLifecycle $lifecycle,
     ) {
     }
 

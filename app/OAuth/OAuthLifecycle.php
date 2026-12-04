@@ -1,6 +1,6 @@
 <?php
 /**
- * What happens to a Google connection when its sign-in is refreshed, lost or granted again.
+ * What happens to an OAuth connection (Google or Microsoft) when its sign-in is refreshed, lost or granted again.
  *
  * @package MazeSmtp
  * @since   1.2.0
@@ -12,24 +12,23 @@ namespace MazeSmtp\OAuth;
 
 defined('ABSPATH') || exit;
 
-use MazeSmtp\Alerts\SignInAlert;
 use MazeSmtp\Mail\FailureClass;
 use MazeSmtp\Models\Connection;
 
 /**
- * The lifecycle: a refresh that fails for good (Authentication) pauses the
- * connection and sends one alert. The pause holds until the owner signs in again, and that sign-in clears it. A
- * temporary failure is retried and keeps the connection sending.
+ * The lifecycle: a refresh that fails for good (Authentication) pauses the connection. The pause holds until the owner
+ * signs in again, and that sign-in clears it. A temporary failure is retried and keeps the connection sending.
  *
- * Both the refresh job and the send path use this class, so a connection is paused and alerted once however it fails.
+ * MazeSMTP Free sends no alert when a connection pauses (decision 011). The token-failure alert is planned for the separate add-on.
+ *
+ * Both the refresh job and the send path use this class, so a connection is paused however it fails.
  *
  * @since 1.2.0
  */
-final class GoogleLifecycle
+final class OAuthLifecycle
 {
     public function __construct(
-        protected GoogleConnectionState $state,
-        protected SignInAlert $alert,
+        protected OAuthConnectionState $state,
     ) {
     }
 
@@ -48,7 +47,7 @@ final class GoogleLifecycle
 
     /**
      * A refresh failed. A temporary failure is only recorded. A failure that means the sign-in is gone pauses the
-     * connection, and the alert goes out only when this call is the one that paused it.
+     * connection.
      *
      * @since 1.2.0
      */
@@ -61,10 +60,7 @@ final class GoogleLifecycle
             return $connection;
         }
 
-        $reason = self::reasonFor($classified['code']);
-        if ($this->state->pause($connection, $reason)) {
-            $this->alert->signInLost($connection, $reason);
-        }
+        $this->state->pause($connection, self::reasonFor($connection->mailer, $classified['code']));
 
         return $connection;
     }
@@ -84,13 +80,21 @@ final class GoogleLifecycle
     }
 
     /**
-     * The sentence shown in the connection screen and in the alert.
+     * The sentence shown in the connection screen, for the provider that owns the connection.
      *
      * @since 1.2.0
      */
-    public static function reasonFor(string $code): string
+    public static function reasonFor(string $mailer, string $code): string
     {
-        return $code === OAuthErrorClassifier::EXPIRED
+        $expired = $code === OAuthErrorClassifier::EXPIRED;
+
+        if ($mailer === 'microsoft') {
+            return $expired
+                ? __('The Microsoft sign-in expired or was revoked.', 'maze-smtp')
+                : __('Microsoft refused the saved sign-in.', 'maze-smtp');
+        }
+
+        return $expired
             ? __('The Google sign-in expired or was revoked.', 'maze-smtp')
             : __('Google refused the saved sign-in.', 'maze-smtp');
     }

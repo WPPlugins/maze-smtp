@@ -532,8 +532,8 @@ class Router {
 
             $this->reportWithoutHandler($e);
 
-            // The message may carry SQL, paths or other internals; only a debugging site shows it.
-            $debug = \defined('WP_DEBUG') && WP_DEBUG;
+            // The message may carry SQL, paths or other internals; only a debugging site shows it, to an administrator.
+            $debug = \defined('WP_DEBUG') && WP_DEBUG && \Illuminate\MazeSmtp\Foundation\Exceptions\Handler::detailsAllowed();
 
             return $this->convertResponse(
                 JsonResponse::error($debug && $e->getMessage() !== '' ? $e->getMessage() : 'Internal Server Error', 500)
