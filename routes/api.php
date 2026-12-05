@@ -29,6 +29,8 @@ $router->delete('messages/{id}', [MessageController::class, 'destroy']);
 $router->get('connections', [ConnectionController::class, 'index']);
 $router->post('connections', [ConnectionController::class, 'store']);
 $router->put('connections/{id}', [ConnectionController::class, 'update']);
+// Sends no mail: asks Amazon SES how the account is set up, with the connection's saved keys.
+$router->post('connections/{id}/check', [ConnectionController::class, 'check']);
 $router->delete('connections/{id}', [ConnectionController::class, 'destroy']);
 
 $router->get('settings', [SettingsController::class, 'show']);

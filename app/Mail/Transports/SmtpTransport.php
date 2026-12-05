@@ -27,6 +27,12 @@ use PHPMailer\PHPMailer\PHPMailer;
  * defines it, is the password of every SMTP connection and nothing is stored. Every attempt keeps the SMTP conversation as its delivery details,
  * with credentials and the message content left out.
  *
+ * A server preset (`preset`, with `preset_region` when the preset offers regions) is a choice from the Server list: Amazon
+ * SES, or a server a plugin added with the `maze_smtp_server_presets` filter. The preset fills `host` and the port, and
+ * limits the encryption and authentication it accepts. The host, port, encryption and credentials are stored in the
+ * connection, so the connection keeps sending if its preset is removed later. The IAM access key of the SES API connection
+ * is never used here.
+ *
  * @since 0.1.0
  */
 class SmtpTransport implements Transport
@@ -45,7 +51,7 @@ class SmtpTransport implements Transport
     /** Whether the client is streaming the message content (between `354` and the server's next reply). */
     protected bool $inData = false;
 
-    public function __construct(protected Secrets $secrets)
+    public function __construct(protected Secrets $secrets, protected SmtpPresets $presets)
     {
     }
 
@@ -83,16 +89,48 @@ class SmtpTransport implements Transport
         $username   = trim(sanitize_text_field((string) ($input['username'] ?? '')));
         $password   = (string) ($input['password'] ?? '');
 
-        if ($host === '' || !preg_match('/^[a-z0-9.-]+$|^\[[0-9a-f:.]+\]$/', $host)) {
+        // A server preset fills the endpoint, so the host field is not the one that counts. A preset the server list no
+        // longer offers is refused, and the connection keeps its stored host until someone chooses again.
+        $presetId     = trim((string) ($input['preset'] ?? ''));
+        $presetRegion = trim((string) ($input['preset_region'] ?? ''));
+        $preset       = null;
+        if ($presetId !== '' && $presetId !== SmtpPresets::CUSTOM) {
+            $preset = $this->presets->find($presetId);
+            if ($preset === null) {
+                $errors['settings.preset'][] = __('That server is not available. Choose another server.', 'maze-smtp');
+            }
+        }
+
+        if ($preset !== null) {
+            if ($preset['host_pattern'] === null) {
+                $host = (string) $preset['host'];
+            } else {
+                $presetHost = $this->presets->hostFor($preset, $presetRegion);
+                if ($presetHost === null) {
+                    $errors['settings.preset_region'][] = __('Choose a region from the list.', 'maze-smtp');
+                } else {
+                    $host = $presetHost;
+                }
+            }
+        }
+
+        if ($host === '' || !preg_match(SmtpPresets::HOST_PATTERN, $host)) {
             $errors['settings.host'][] = __('Enter the server name, for example smtp.example.com.', 'maze-smtp');
         }
 
         if (!in_array($encryption, self::ENCRYPTIONS, true)) {
             $errors['settings.encryption'][] = __('Choose None, STARTTLS or SSL/TLS.', 'maze-smtp');
+        } elseif ($preset !== null && !in_array($encryption, $preset['encryptions'], true)) {
+            $errors['settings.encryption'][] = __('This server does not accept that encryption. Choose one of the options offered.', 'maze-smtp');
         }
 
         if ($port === 0) {
-            $port = $encryption === 'ssl' ? 465 : 587;
+            // The usual port of the encryption, as the form shows it: 465 for SSL/TLS, 25 for none, 587 for STARTTLS.
+            $port = $preset['port'] ?? match ($encryption) {
+                'ssl'   => 465,
+                'none'  => 25,
+                default => 587,
+            };
         }
         if ($port < 1 || $port > 65535) {
             $errors['settings.port'][] = __('Enter a port between 1 and 65535.', 'maze-smtp');
@@ -120,15 +158,27 @@ class SmtpTransport implements Transport
             }
         }
 
+        if ($preset !== null && $preset['auth_required'] && !$auth) {
+            $errors['settings.auth'][] = __('This server needs the SMTP username and password.', 'maze-smtp');
+        }
+
+        $settings = [
+            'host'       => $host,
+            'port'       => $port,
+            'encryption' => $encryption,
+            'auth'       => $auth,
+            'username'   => $auth ? $username : '',
+            'password'   => $stored,
+        ];
+        if ($preset !== null) {
+            $settings['preset'] = $preset['id'];
+            if ($preset['host_pattern'] !== null) {
+                $settings['preset_region'] = $presetRegion;
+            }
+        }
+
         return [
-            'settings' => [
-                'host'       => $host,
-                'port'       => $port,
-                'encryption' => $encryption,
-                'auth'       => $auth,
-                'username'   => $auth ? $username : '',
-                'password'   => $stored,
-            ],
+            'settings' => $settings,
             'errors'   => $errors,
         ];
     }
@@ -143,6 +193,8 @@ class SmtpTransport implements Transport
             'username'     => (string) $connection->setting('username', ''),
             'has_password' => is_string($connection->setting('password')) && $connection->setting('password') !== '',
             'password_constant' => $this->secrets->constant('SMTP_PASSWORD') !== null,
+            'preset'        => (string) $connection->setting('preset', ''),
+            'preset_region' => (string) $connection->setting('preset_region', ''),
         ];
     }
 

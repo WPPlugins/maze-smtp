@@ -611,7 +611,8 @@ class DeliveryService
             'connection_name'     => $connection->name,
             'mailer'              => $connection->mailer,
             'error_class'         => $result->failure?->value,
-            'error_code'          => $result->code !== '' ? substr($result->code, 0, 20) : null,
+            // 64 characters: a named Amazon SES error ("MailFromDomainNotVerifiedException") is longer than the HTTP status.
+            'error_code'          => $result->code !== '' ? substr($result->code, 0, 64) : null,
             'error'               => $result->ok ? null : $this->clip($result->error),
             'details'             => $result->details !== '' ? mb_strcut($result->details, 0, self::DETAILS_LIMIT, 'UTF-8') : null,
             'provider_message_id' => $result->providerMessageId,

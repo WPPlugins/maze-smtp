@@ -60,9 +60,16 @@ final class WordPressHttpClient implements HttpClient
             return HttpResponse::unreachable($response->get_error_message());
         }
 
+        $headers = [];
+        foreach (wp_remote_retrieve_headers($response) as $name => $value) {
+            $headers[strtolower((string) $name)] = is_array($value) ? implode(', ', $value) : (string) $value;
+        }
+
         return new HttpResponse(
             (int) wp_remote_retrieve_response_code($response),
             (string) wp_remote_retrieve_body($response),
+            null,
+            $headers,
         );
     }
 }

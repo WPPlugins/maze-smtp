@@ -4,7 +4,7 @@ Tags: smtp, email, mailgun, email log, wp mail
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,34 +49,17 @@ On WordPress 6.9 or later, MazeSMTP can register its tools with the WordPress Ab
 
 MazeSMTP sends email only through your connections and contacts only the services below. It has no tracking, usage statistics, or remote fonts or scripts.
 
-**Mailgun** (only when you add a Mailgun connection)
+**Sending services**:
 
-* What it is: Mailgun's email API, used to deliver your site's email.
-* When: every time an email is sent through that connection, including test emails and retries.
-* What is sent: the complete email (sender, recipients including Bcc, subject, headers, body and attachments) and your Mailgun API key. It goes to `api.mailgun.net` (US) or `api.eu.mailgun.net` (EU).
-* Provided by Mailgun Technologies, Inc.: [Terms of Service](https://www.mailgun.com/legal/terms/), [Privacy Policy](https://www.mailgun.com/legal/privacy-policy/).
+* **Mailgun** (only when you add a Mailgun connection): every send, including tests and retries, goes to `api.mailgun.net` (US) or `api.eu.mailgun.net` (EU). What is sent: the complete email (sender, recipients including Bcc, subject, headers, body, attachments) and your Mailgun API key. Mailgun Technologies, Inc.: [Terms of Service](https://www.mailgun.com/legal/terms/), [Privacy Policy](https://www.mailgun.com/legal/privacy-policy/).
+* **Amazon SES** (only when you add an Amazon SES connection): every send, including tests and retries, goes to `email.<region>.amazonaws.com` (API) or `email-smtp.<region>.amazonaws.com` (SMTP). What is sent: the complete email, with your access key ID and request signature (API), or your SES SMTP username and password (SMTP). The connection test is a read-only check. Amazon Web Services, Inc.: [Service Terms](https://aws.amazon.com/service-terms/), [Privacy Notice](https://aws.amazon.com/privacy/).
+* **Your SMTP server** (only when you add an SMTP connection): the complete email and your login go to the server you configure, under the provider's own terms.
 
-**Google Workspace** (only when you add a Google Workspace connection)
+**Google and Microsoft**:
 
-* What it is: Google's sign-in service and the Gmail API.
-* When: at sign-in, at each token refresh, and for every email sent.
-* What is sent: the complete email to `gmail.googleapis.com` (Gmail API mode), or the email and your app password to `smtp.gmail.com` (SMTP mode). Sign-in and token refresh go to `accounts.google.com` and `oauth2.googleapis.com`, with your client secret.
-* Provided by Google LLC: [Terms of Service](https://policies.google.com/terms), [Privacy Policy](https://policies.google.com/privacy).
-
-**Microsoft 365** (only when you add a Microsoft 365 connection)
-
-* What it is: Microsoft Entra sign-in and Microsoft Graph, for Outlook and Microsoft 365 mail.
-* When: at sign-in, at each token refresh, and for every email sent.
-* What is sent: the complete email to `graph.microsoft.com`. Sign-in and token requests go to `login.microsoftonline.com` with your app's Client ID and secret. The account address is read from Microsoft Graph.
-* Provided by Microsoft Corporation: [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement/), [Privacy Statement](https://privacy.microsoft.com/en-US/privacystatement).
-
-**The sign-in relay** (only with Google or Microsoft 365)
-
-* Google and Microsoft return the sign-in to `oauth.mazesmtp.com`, which relays the code and state to your site, storing neither.
-
-**Your SMTP server** (only when you add an SMTP connection)
-
-The complete email and the login you entered are sent to the SMTP server you configure, under that provider's own terms.
+* **Google Workspace** (only when you add a Google Workspace connection): Gmail API mode sends the complete email to `gmail.googleapis.com`; SMTP mode sends it and your app password to `smtp.gmail.com`. Sign-in and token refresh go to `accounts.google.com` and `oauth2.googleapis.com`, with your client secret. Google LLC: [Terms of Service](https://policies.google.com/terms), [Privacy Policy](https://policies.google.com/privacy).
+* **Microsoft 365** (only when you add a Microsoft 365 connection): the complete email goes to `graph.microsoft.com`. Sign-in and token requests go to `login.microsoftonline.com` with your app's Client ID and secret, and the account address is read from Graph. Microsoft Corporation: [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement/), [Privacy Statement](https://privacy.microsoft.com/en-US/privacystatement).
+* **The sign-in relay** (only with Google or Microsoft 365): Google and Microsoft return the sign-in to `oauth.mazesmtp.com`, which relays the code and state to your site, storing neither.
 
 == Privacy ==
 
@@ -123,6 +106,9 @@ Stored passwords and API keys are encrypted with those keys. Open the connection
 5. Settings: sending order, simulation mode, log retention and AI tools.
 
 == Changelog ==
+
+= 1.4.0 =
+* Added Amazon SES connections, through the SES API or as an SMTP server.
 
 = 1.3.0 =
 * Added Microsoft 365 connections, sent through Microsoft Graph with your own Entra app.

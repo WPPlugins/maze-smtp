@@ -17,6 +17,7 @@ use Illuminate\MazeSmtp\Http\Request;
 use Illuminate\MazeSmtp\Routing\Controller;
 use MazeSmtp\Http\Resources\ConnectionResource;
 use MazeSmtp\Mail\Connections;
+use MazeSmtp\Mail\Transports\SesTransport;
 use MazeSmtp\Mail\Transports\TransportRegistry;
 use MazeSmtp\Models\Connection;
 use MazeSmtp\Repositories\ConnectionRepository;
@@ -47,6 +48,28 @@ class ConnectionController extends Controller
             'items'   => array_map(fn (Connection $c): array => ConnectionResource::present($c, $this->connections, $this->transports, $this->settings), $this->connections->all()),
             'mailers' => $this->transports->mailers(),
         ]);
+    }
+
+    /**
+     * `POST /connections/{id}/check`: asks Amazon SES how the saved connection's account is set up. It sends no mail.
+     */
+    public function check(Request $request): JsonResponse
+    {
+        $connection = $this->repository->find((int) $request->route('id'));
+        if (!$connection instanceof Connection) {
+            return $this->notFound(__('That connection does not exist.', 'maze-smtp'));
+        }
+
+        $transport = $this->transports->get($connection->mailer);
+        if (!$transport instanceof SesTransport) {
+            return $this->error(__('Only an Amazon SES connection has a connection check.', 'maze-smtp'), 422);
+        }
+
+        $result = $transport->check($connection);
+
+        return $result['ok']
+            ? $this->ok(['ok' => true, 'message' => $result['message']])
+            : $this->error($result['message'], 422);
     }
 
     /**

@@ -14,6 +14,8 @@ defined('ABSPATH') || exit;
 
 use Illuminate\MazeSmtp\Support\ServiceProvider;
 use Illuminate\MazeSmtp\WordPress\Admin\Admin;
+use MazeSmtp\Mail\Api\SesRegions;
+use MazeSmtp\Mail\Transports\SmtpPresets;
 use MazeSmtp\OAuth\OAuthRedirectUri;
 
 /**
@@ -34,6 +36,8 @@ class AdminServiceProvider extends ServiceProvider
             return;
         }
 
+        $presets = $this->app->make(SmtpPresets::class);
+
         $this->app->make(Admin::class)
             ->page('MazeSMTP', self::PAGE)
             ->menuTitle('MazeSMTP')
@@ -46,6 +50,9 @@ class AdminServiceProvider extends ServiceProvider
                 'restRoot'   => esc_url_raw(rest_url(RouteServiceProvider::NAMESPACE . '/')),
                 'googleRedirectUri' => OAuthRedirectUri::google(),
                 'microsoftRedirectUri' => OAuthRedirectUri::microsoft(),
+                // The Amazon SES API regions, and the server presets of an SMTP connection (Amazon SES and any a plugin added).
+                'sesRegions' => ['api' => SesRegions::API],
+                'smtpPresets' => $presets->offered(),
                 'nonce'      => wp_create_nonce('wp_rest'),
                 'version'    => MAZE_SMTP_VERSION,
                 'apiVersion' => MAZE_SMTP_API_VERSION,

@@ -19,11 +19,25 @@ defined('ABSPATH') || exit;
  */
 final class HttpResponse
 {
+    /**
+     * @param array<string, string> $headers Response headers, lower-cased names. Empty when the caller did not need them.
+     */
     public function __construct(
         public readonly int $status,
         public readonly string $body,
         public readonly ?string $error = null,
+        public readonly array $headers = [],
     ) {
+    }
+
+    /**
+     * One response header by its name (case-insensitive), or an empty string.
+     *
+     * @since 1.4.0
+     */
+    public function header(string $name): string
+    {
+        return $this->headers[strtolower($name)] ?? '';
     }
 
     /**

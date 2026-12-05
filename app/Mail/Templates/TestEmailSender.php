@@ -107,6 +107,7 @@ final class TestEmailSender
             'google'    => __('Google Workspace', 'maze-smtp'),
             'microsoft' => __('Microsoft 365', 'maze-smtp'),
             'mailgun'   => __('Mailgun', 'maze-smtp'),
+            'ses'       => __('Amazon SES', 'maze-smtp'),
             'smtp'      => __('SMTP', 'maze-smtp'),
             'php'       => __('WordPress mail', 'maze-smtp'),
             default   => (string) $connection->mailer,
@@ -124,6 +125,7 @@ final class TestEmailSender
             'google'    => (string) $connection->setting('mode', 'smtp') === 'api' ? __('Gmail API', 'maze-smtp') : __('SMTP', 'maze-smtp'),
             'microsoft' => __('Microsoft Graph', 'maze-smtp'),
             'mailgun'   => __('Mailgun API', 'maze-smtp'),
+            'ses'       => __('Amazon SES API', 'maze-smtp'),
             'smtp'    => __('SMTP', 'maze-smtp'),
             default   => __('WordPress default', 'maze-smtp'),
         };
