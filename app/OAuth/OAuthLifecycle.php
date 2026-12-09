@@ -66,6 +66,18 @@ final class OAuthLifecycle
     }
 
     /**
+     * Whether a sign-in result carries the refresh token MazeSMTP needs to keep sending without the owner. A sign-in without
+     * one is refused before anything is stored: the connection would look signed in and then stop working.
+     *
+     * @since 1.5.0
+     * @param array<string, mixed> $tokens
+     */
+    public static function keepsSignIn(array $tokens): bool
+    {
+        return is_string($tokens['refresh_token'] ?? null) && $tokens['refresh_token'] !== '';
+    }
+
+    /**
      * The owner signed in again: keep the new tokens, record the result and clear the pause.
      *
      * @since 1.2.0
@@ -73,7 +85,7 @@ final class OAuthLifecycle
      */
     public function reconnected(Connection $connection, array $tokens): Connection
     {
-        $connection = $this->state->storeTokens($connection, $tokens);
+        $connection = $this->state->storeTokens($connection, $tokens, newSignIn: true);
         $connection = $this->state->recordRefresh($connection, true);
 
         return $this->state->resume($connection);

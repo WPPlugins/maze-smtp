@@ -13,6 +13,8 @@ namespace MazeSmtp\Mail\Api;
 defined('ABSPATH') || exit;
 
 use MazeSmtp\Mail\FailureClass;
+use MazeSmtp\Mail\NetworkFailure;
+use MazeSmtp\Mail\Redactor;
 use MazeSmtp\OAuth\MicrosoftOAuth;
 use MazeSmtp\OAuth\OAuthConnectionState;
 use MazeSmtp\OAuth\OAuthErrorClassifier;
@@ -76,14 +78,16 @@ final class MicrosoftGraphSender
         $path   = $this->sendPath($credentials);
         $result = null;
 
-        if ($message->hasAttachments && $message->mime !== '') {
+        if (($message->hasAttachments || $message->needsMime) && $message->mime !== '') {
             $result = $this->postMime($credentials, $path, $message->mime, $token, $tokens, $refreshError);
         } else {
             $json = $this->postJson($credentials, $path, $message, $token, $tokens, $refreshError);
-            if ($json['ok'] === true || $message->mime === '') {
+            // A refused JSON form is retried once as MIME, as BooleanSMTP does. Only a definitive refusal qualifies: after a
+            // timeout or a server error the provider may already have accepted the message, and a second request would
+            // send it twice.
+            if ($json['ok'] === true || $message->mime === '' || $json['definitive'] !== true) {
                 $result = $json;
             } else {
-                // A JSON failure is retried once as MIME, as BooleanSMTP does.
                 $result = $this->postMime($credentials, $path, $message->mime, $json['token'], $json['tokens'], $json['refresh_error']);
             }
         }
@@ -112,7 +116,7 @@ final class MicrosoftGraphSender
      * @param array{tenant: string, client_id: string, client_secret: string, access_token: string, refresh_token: string, token_expires_at: int, from_email: string, shared_mailbox: bool} $credentials
      * @param array<string, mixed>|null $tokens
      * @param array{code: string, message: string}|null $refreshError
-     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string}
+     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string, definitive: bool}
      */
     private function postJson(array $credentials, string $path, GraphMailMessage $message, string $token, ?array $tokens, ?array $refreshError): array
     {
@@ -125,7 +129,7 @@ final class MicrosoftGraphSender
      * @param array{tenant: string, client_id: string, client_secret: string, access_token: string, refresh_token: string, token_expires_at: int, from_email: string, shared_mailbox: bool} $credentials
      * @param array<string, mixed>|null $tokens
      * @param array{code: string, message: string}|null $refreshError
-     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string}
+     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string, definitive: bool}
      */
     private function postMime(array $credentials, string $path, string $mime, string $token, ?array $tokens, ?array $refreshError): array
     {
@@ -142,7 +146,7 @@ final class MicrosoftGraphSender
      * @param array{tenant: string, client_id: string, client_secret: string, access_token: string, refresh_token: string, token_expires_at: int, from_email: string, shared_mailbox: bool} $credentials
      * @param array<string, mixed>|null $tokens
      * @param array{code: string, message: string}|null $refreshError
-     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string}
+     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string, definitive: bool}
      */
     private function post(array $credentials, string $path, string $body, string $contentType, string $token, ?array $tokens, ?array $refreshError, string $stage): array
     {
@@ -163,7 +167,9 @@ final class MicrosoftGraphSender
         $details = sprintf('POST %s (%s)' . "\n" . 'HTTP %s', $path, $stage, $response->status === 0 ? 'no response' : (string) $response->status);
 
         if ($response->failed()) {
-            return $this->result(false, FailureClass::Connection, 'Could not reach Microsoft Graph: ' . (string) $response->error, $details, null, $tokens, $refreshError, $token);
+            $error = $this->scrub((string) $response->error, [$token, $credentials['refresh_token'], $credentials['client_secret']]);
+
+            return $this->result(false, NetworkFailure::outcome($error), NetworkFailure::explain('Microsoft Graph', $error), $details, null, $tokens, $refreshError, $token);
         }
 
         if ($response->successful()) {
@@ -173,12 +179,37 @@ final class MicrosoftGraphSender
         $error   = $this->graphError($response);
         $message = sprintf('Microsoft Graph refused the message (HTTP %d)', $response->status)
             . ($error['message'] !== '' ? ': ' . mb_substr($error['message'], 0, 300) : '.');
+        // A provider or proxy may echo a credential back: it is removed before the result is logged or shown.
+        $message = $this->scrub($message, [$token, $credentials['refresh_token'], $credentials['client_secret']]);
+        $details = $this->scrub($details, [$token]);
 
         if ($response->status === 401) {
             $message .= ' ' . $this->diagnose($token);
         }
 
-        return $this->result(false, $this->classify($response->status, $error['code']), trim($message), $details, null, $tokens, $refreshError, $token);
+        return $this->result(false, $this->classify($response->status, $error['code']), trim($message), $details, null, $tokens, $refreshError, $token, $this->definitiveRefusal($response->status));
+    }
+
+    /**
+     * A 4xx reply other than an authorisation, throttling or timeout answer: the provider read the request and did not accept it.
+     */
+    private function definitiveRefusal(int $status): bool
+    {
+        return $status >= 400 && $status < 500 && !in_array($status, [401, 403, 429], true);
+    }
+
+    /**
+     * @param list<string> $secrets
+     */
+    private function scrub(string $text, array $secrets): string
+    {
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $text = str_replace($secret, Redactor::MASK, $text);
+            }
+        }
+
+        return $text;
     }
 
     private function request(string $url, string $body, string $contentType, string $token): HttpResponse
@@ -291,9 +322,9 @@ final class MicrosoftGraphSender
     /**
      * @param array{code: string, message: string}|null $refreshError
      * @param array<string, mixed>|null $tokens
-     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string}
+     * @return array{ok: bool, failure: ?FailureClass, message: string, details: string, id: ?string, tokens: ?array<string, mixed>, refresh_error: ?array{code: string, message: string}, token: string, definitive: bool}
      */
-    private function result(bool $ok, ?FailureClass $failure, string $message, string $details, ?string $id, ?array $tokens, ?array $refreshError, string $token = ''): array
+    private function result(bool $ok, ?FailureClass $failure, string $message, string $details, ?string $id, ?array $tokens, ?array $refreshError, string $token = '', bool $definitive = false): array
     {
         return [
             'ok'            => $ok,
@@ -304,6 +335,7 @@ final class MicrosoftGraphSender
             'tokens'        => $tokens,
             'refresh_error' => $refreshError,
             'token'         => $token,
+            'definitive'    => $definitive,
         ];
     }
 }

@@ -15,8 +15,9 @@ defined('ABSPATH') || exit;
 use PHPMailer\PHPMailer\PHPMailer;
 
 /**
- * Built from a PHPMailer that has already run `preSend()`, so its MIME form exists. A message with attachments is sent
- * as MIME, because the JSON form has no attachment field here (BooleanSMTP's rule, plan 004 choice 7).
+ * Built from a PHPMailer that has already run `preSend()`, so its MIME form exists. A message is sent as MIME when the JSON
+ * form cannot carry it: attachments (BooleanSMTP's rule, plan 004 choice 7), and a plain-text alternative or custom headers,
+ * which the JSON `message` object has no field for.
  *
  * @since 1.3.0
  */
@@ -40,6 +41,7 @@ final class GraphMailMessage
         public readonly ?array $from,
         public readonly string $mime,
         public readonly bool $hasAttachments,
+        public readonly bool $needsMime = false,
     ) {
     }
 
@@ -64,6 +66,7 @@ final class GraphMailMessage
             from: $from === '' ? null : ['address' => $from, 'name' => $fromName],
             mime: $mime,
             hasAttachments: is_array($attachments) && $attachments !== [],
+            needsMime: (string) $mailer->AltBody !== '' || $mailer->getCustomHeaders() !== [],
         );
     }
 

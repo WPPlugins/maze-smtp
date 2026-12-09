@@ -237,7 +237,12 @@ class SmtpTransport implements Transport
         };
 
         try {
-            $mailer->send();
+            // A mailer that does not throw reports a refused send by returning false: it is handled as the exception it is.
+            if ($mailer->send() !== true) {
+                $reason = trim((string) $mailer->ErrorInfo);
+
+                throw new PHPMailerException($reason !== '' ? $reason : __('The server did not accept the message.', 'maze-smtp')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text, shown as text, not HTML.
+            }
             $result = TransportResult::delivered($this->details(), $this->queueId() ?? ($mailer->getLastMessageID() ?: null));
         } catch (PHPMailerException $e) {
             if ($accepted === true) {
@@ -333,8 +338,13 @@ class SmtpTransport implements Transport
     protected function classify(string $error): array
     {
         if ($this->refused === null) {
-            // No reply was refused: the connection, TLS or a timeout failed before or between commands.
-            return [stripos($error, 'authenticate') !== false ? FailureClass::Auth : FailureClass::Connection, ''];
+            if (stripos($error, 'authenticate') !== false) {
+                return [FailureClass::Auth, ''];
+            }
+
+            // Once the body has started (the server answered 354), a lost connection leaves the server's final answer
+            // unknown: the message may already be queued, so it is not retried. Before that, nothing was accepted.
+            return [$this->inData ? FailureClass::OutcomeUnknown : FailureClass::Connection, ''];
         }
 
         $command = $this->refused['command'];

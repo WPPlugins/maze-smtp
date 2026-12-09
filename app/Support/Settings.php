@@ -74,18 +74,22 @@ class Settings
     }
 
     /**
-     * Save known settings; unknown keys are ignored.
+     * Save known settings; unknown keys are ignored. Every key is attempted, so one refused write does not stop the rest.
      *
      * @since 0.1.0
      * @param array<string, mixed> $values
+     * @return list<string> The keys the store refused to save.
      */
-    public function update(array $values): void
+    public function update(array $values): array
     {
+        $refused = [];
         foreach ($values as $key => $value) {
-            if (array_key_exists($key, self::DEFAULTS)) {
-                $this->store->set($key, $this->cast($key, $value));
+            if (array_key_exists($key, self::DEFAULTS) && !$this->store->set($key, $this->cast($key, $value))) {
+                $refused[] = $key;
             }
         }
+
+        return $refused;
     }
 
     public function bool(string $key): bool

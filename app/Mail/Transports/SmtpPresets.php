@@ -172,6 +172,31 @@ final class SmtpPresets
                 'auth_required' => true,
                 'help'          => __('Use the SMTP credentials that Amazon SES gives you, not the IAM access key.', 'maze-smtp'),
             ],
+            [
+                'id'            => 'elastic-email',
+                'label'         => __('Elastic Email', 'maze-smtp'),
+                'host'          => 'smtp.elasticemail.com',
+                'encryptions'   => ['tls', 'ssl'],
+                'auth_required' => true,
+                'help'          => __('Use an SMTP credential from your Elastic Email account, made in its dashboard. The API key does not work as the SMTP password.', 'maze-smtp'),
+            ],
+            [
+                'id'            => 'brevo',
+                'label'         => __('Brevo', 'maze-smtp'),
+                'host'          => 'smtp-relay.brevo.com',
+                'encryptions'   => ['tls', 'ssl'],
+                'auth_required' => true,
+                'help'          => __('Use the SMTP login and SMTP key shown in Brevo under SMTP & API. The Brevo API key is a different credential.', 'maze-smtp'),
+            ],
+            [
+                'id'            => 'sendlayer',
+                'label'         => __('SendLayer', 'maze-smtp'),
+                'host'          => 'smtp.sendlayer.net',
+                'port'          => 587,
+                'encryptions'   => ['tls'],
+                'auth_required' => true,
+                'help'          => __('Use the username and password under SMTP Credentials in SendLayer.', 'maze-smtp'),
+            ],
         ];
     }
 

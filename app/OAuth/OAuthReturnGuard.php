@@ -12,6 +12,7 @@ namespace MazeSmtp\OAuth;
 
 defined('ABSPATH') || exit;
 
+use Illuminate\MazeSmtp\Cache\DatabaseLock;
 use Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository;
 
 /**
@@ -22,8 +23,10 @@ use Illuminate\MazeSmtp\WordPress\Settings\SettingsRepository;
  */
 final class OAuthReturnGuard
 {
-    public function __construct(protected SettingsRepository $store)
-    {
+    public function __construct(
+        protected SettingsRepository $store,
+        protected DatabaseLock $lock,
+    ) {
     }
 
     /**
@@ -48,9 +51,23 @@ final class OAuthReturnGuard
      *
      * @since 1.2.0
      */
+    /**
+     * Claim the state for one exchange. The check and the claim run under a database lock, so two callbacks that carry the
+     * same valid state cannot both claim it: the second one is refused.
+     */
     public function consume(string $state): bool
     {
-        return $this->store->setTransient($this->marker($state), '1', OAuthState::MAX_AGE_SECONDS);
+        $marker = $this->marker($state);
+
+        [$locked, $claimed] = $this->lock->attempt($marker, function () use ($marker): bool {
+            if ($this->store->getTransient($marker) !== null) {
+                return false;
+            }
+
+            return $this->store->setTransient($marker, '1', OAuthState::MAX_AGE_SECONDS);
+        });
+
+        return $locked && $claimed === true;
     }
 
     /**

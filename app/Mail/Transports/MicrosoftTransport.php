@@ -180,7 +180,7 @@ class MicrosoftTransport implements Transport
         $connection = $this->refresher->ensureFresh($connection);
 
         try {
-            $mailer->preSend();
+            PreSend::run($mailer);
             $message = GraphMailMessage::fromPhpMailer($mailer);
         } catch (PHPMailerException $e) {
             return TransportResult::failed(FailureClass::ContentRejected, trim($e->getMessage()), '', 'Microsoft Graph');
@@ -194,6 +194,12 @@ class MicrosoftTransport implements Transport
             'from_email'     => $connection->from_email,
             'shared_mailbox' => (bool) $connection->setting('send_as_shared_mailbox', false),
         ]);
+
+        // The Graph sender refreshes a due token itself, outside the refresh lock. A token still due after the wait means
+        // nothing was sent, so the attempt is a temporary failure instead.
+        if (OAuthConnectionState::accessTokenDue((string) $credentials['access_token'], (int) $credentials['token_expires_at'], time())) {
+            return TransportResult::failed(FailureClass::Connection, __('The Microsoft sign-in is being refreshed by another request, so nothing was sent. MazeSMTP will try again.', 'maze-smtp'), '', 'Microsoft Graph');
+        }
 
         $outcome = $this->graph->send($credentials, $message);
 

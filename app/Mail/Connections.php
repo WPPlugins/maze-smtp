@@ -30,6 +30,9 @@ class Connections
     /** @var list<Connection>|null */
     protected ?array $connections = null;
 
+    /** The site the cached list belongs to: a request that switches sites must not send with the previous site's list. */
+    protected ?int $cachedBlogId = null;
+
     public function __construct(
         protected TransportRegistry $transports,
         protected Settings $settings,
@@ -154,15 +157,17 @@ class Connections
     }
 
     /**
-     * Every connection, oldest first; cached for the request.
+     * Every connection, oldest first; cached for the request and for the site it was read from.
      *
      * @since 0.1.0
      * @return list<Connection>
      */
     public function all(): array
     {
-        if ($this->connections === null) {
-            $this->connections = $this->repository->all();
+        $blogId = (int) get_current_blog_id();
+        if ($this->connections === null || $this->cachedBlogId !== $blogId) {
+            $this->connections  = $this->repository->all();
+            $this->cachedBlogId = $blogId;
         }
 
         return $this->connections;
@@ -184,6 +189,7 @@ class Connections
      */
     public function flush(): void
     {
-        $this->connections = null;
+        $this->connections  = null;
+        $this->cachedBlogId = null;
     }
 }

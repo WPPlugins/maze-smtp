@@ -13,9 +13,12 @@ namespace MazeSmtp\Mail\Transports;
 defined('ABSPATH') || exit;
 
 use MazeSmtp\Mail\FailureClass;
+use MazeSmtp\Mail\NetworkFailure;
+use MazeSmtp\Mail\Redactor;
 use MazeSmtp\Mail\TransportResult;
 use MazeSmtp\Models\Connection;
 use MazeSmtp\Support\Secrets;
+use MazeSmtp\Support\Text;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
 use PHPMailer\PHPMailer\PHPMailer;
 
@@ -137,7 +140,7 @@ class MailgunTransport implements Transport
         $request  = 'POST ' . $endpoint;
 
         try {
-            $mailer->preSend();
+            PreSend::run($mailer);
             $mime = $mailer->getSentMIMEMessage();
         } catch (PHPMailerException $e) {
             return TransportResult::failed(FailureClass::ContentRejected, trim($e->getMessage()), '', $request);
@@ -163,26 +166,35 @@ class MailgunTransport implements Transport
         $details = $request . "\n" . sprintf('Recipients: %d', count($recipients));
 
         if (is_wp_error($response)) {
-            return TransportResult::failed(
-                FailureClass::Connection,
-                /* translators: %s: the HTTP error. */
-                sprintf(__('Could not reach Mailgun: %s', 'maze-smtp'), $response->get_error_message()),
-                '',
-                $details . "\n" . $response->get_error_message()
-            );
+            // A transport error may echo the request, so the key is removed before the text is stored or shown.
+            $key   = (string) $this->apiKey($connection);
+            $error = $key === '' ? $response->get_error_message() : str_replace($key, Redactor::MASK, $response->get_error_message());
+
+            return TransportResult::failed(NetworkFailure::outcome($error), NetworkFailure::explain('Mailgun', $error), '', $details . "\n" . $error);
         }
 
-        return $this->interpret((int) wp_remote_retrieve_response_code($response), (string) wp_remote_retrieve_body($response), $details);
+        return $this->interpret(
+            (int) wp_remote_retrieve_response_code($response),
+            (string) wp_remote_retrieve_body($response),
+            $details,
+            (string) $this->apiKey($connection)
+        );
     }
 
     /**
      * Turn Mailgun's reply into a result: `200` with a message id is delivered, anything else a classified failure.
      *
      * @since 0.1.0
+     *
+     * @param string $secret The API key, which a reply must never show: it is masked before anything is kept.
      */
-    public function interpret(int $status, string $body, string $details = ''): TransportResult
+    public function interpret(int $status, string $body, string $details = '', string $secret = ''): TransportResult
     {
-        $reply   = trim(mb_strcut($body, 0, self::REPLY_LIMIT, 'UTF-8'));
+        // A proxy or the provider may echo the key back: it is masked before the reply is kept or classified.
+        if ($secret !== '') {
+            $body = str_replace($secret, Redactor::MASK, $body);
+        }
+        $reply   = trim(Text::cutBytes($body, self::REPLY_LIMIT));
         $details = trim($details . "\n" . sprintf('HTTP %d', $status) . ($reply !== '' ? "\n" . $reply : ''));
         $json    = json_decode($body, true);
         $said    = is_array($json) && is_string($json['message'] ?? null) ? trim($json['message']) : trim(wp_strip_all_tags($reply));

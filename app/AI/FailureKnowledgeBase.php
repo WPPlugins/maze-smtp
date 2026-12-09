@@ -129,6 +129,17 @@ final class FailureKnowledgeBase
                     __('Re-attach the file and send again.', 'maze-smtp'),
                 ],
             ],
+            FailureClass::OutcomeUnknown => [
+                'meaning'    => __('The provider may already have accepted the message before the request failed. Sending it again will not help and could deliver it twice.', 'maze-smtp'),
+                'causes'     => [
+                    __('The provider was slow, and the connection gave up waiting for its answer.', 'maze-smtp'),
+                    __('The connection broke after the request had been sent.', 'maze-smtp'),
+                ],
+                'next_steps' => [
+                    __('Check the provider\'s sending log for this message before sending it again.', 'maze-smtp'),
+                    __('If the provider shows no such message, send it again yourself.', 'maze-smtp'),
+                ],
+            ],
             FailureClass::Unknown => [
                 'meaning'    => __('The failure was not recognised; it is treated as temporary.', 'maze-smtp'),
                 'causes'     => [

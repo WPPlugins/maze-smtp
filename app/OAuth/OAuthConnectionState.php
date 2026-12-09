@@ -41,6 +41,16 @@ final class OAuthConnectionState
     }
 
     /**
+     * Whether an access token must be refreshed before a request uses it, with the same rule the API senders apply.
+     *
+     * @since 1.5.0
+     */
+    public static function accessTokenDue(string $accessToken, int $expiresAt, int $now): bool
+    {
+        return $accessToken === '' || $expiresAt <= 0 || $expiresAt - self::REFRESH_LEEWAY <= $now;
+    }
+
+    /**
      * The decrypted credentials the sender needs. Missing values come back as empty strings.
      *
      * @since 1.2.0
@@ -82,12 +92,13 @@ final class OAuthConnectionState
     }
 
     /**
-     * Store tokens from a code exchange or a refresh. An empty refresh token keeps the stored one.
+     * Store tokens from a code exchange or a refresh. An empty refresh token keeps the stored one, except on a new sign-in
+     * (`$newSignIn`), where the stored token and account belonged to the previous grant and are cleared.
      *
      * @since 1.2.0
      * @param array<string, mixed> $tokens
      */
-    public function storeTokens(Connection $connection, array $tokens): Connection
+    public function storeTokens(Connection $connection, array $tokens, bool $newSignIn = false): Connection
     {
         $access  = (string) ($tokens['access_token'] ?? '');
         $changes = [
@@ -98,10 +109,15 @@ final class OAuthConnectionState
         $refresh = (string) ($tokens['refresh_token'] ?? '');
         if ($refresh !== '') {
             $changes['refresh_token'] = $this->secrets->encrypt($refresh);
+        } elseif ($newSignIn) {
+            // A new sign-in is another grant: the refresh token the connection held belonged to the previous one.
+            $changes['refresh_token'] = '';
         }
 
         if (is_string($tokens['oauth_account_email'] ?? null) && $tokens['oauth_account_email'] !== '') {
             $changes['oauth_account_email'] = $tokens['oauth_account_email'];
+        } elseif ($newSignIn) {
+            $changes['oauth_account_email'] = '';
         }
 
         return $this->merge($connection, $changes);

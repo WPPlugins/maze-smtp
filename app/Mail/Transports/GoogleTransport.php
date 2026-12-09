@@ -18,6 +18,7 @@ use MazeSmtp\Mail\TransportResult;
 use MazeSmtp\Models\Connection;
 use MazeSmtp\OAuth\OAuthConnectionState;
 use MazeSmtp\OAuth\OAuthLifecycle;
+use MazeSmtp\OAuth\OAuthRefreshJob;
 use MazeSmtp\OAuth\OAuthRedirectUri;
 use MazeSmtp\Support\Secrets;
 use PHPMailer\PHPMailer\Exception as PHPMailerException;
@@ -58,6 +59,7 @@ class GoogleTransport implements Transport
         protected GmailApiSender $api,
         protected OAuthConnectionState $state,
         protected OAuthLifecycle $lifecycle,
+        protected OAuthRefreshJob $refresher,
     ) {
     }
 
@@ -260,7 +262,7 @@ class GoogleTransport implements Transport
     private function sendThroughGmail(PHPMailer $mailer, Connection $connection): TransportResult
     {
         try {
-            $mailer->preSend();
+            PreSend::run($mailer);
             $mime = (string) $mailer->getSentMIMEMessage();
         } catch (PHPMailerException $e) {
             return TransportResult::failed(FailureClass::ContentRejected, trim($e->getMessage()), '', 'Gmail API');
@@ -268,8 +270,16 @@ class GoogleTransport implements Transport
             $mailer->isMail();
         }
 
+        // Only the refresh lock holder may refresh the token: the sender would refresh it outside the lock. A token still
+        // due after the wait means nothing was sent, so the attempt is a temporary failure.
+        $connection  = $this->refresher->ensureFresh($connection);
+        $credentials = $this->state->credentials($connection);
+        if (OAuthConnectionState::accessTokenDue((string) $credentials['access_token'], (int) $credentials['token_expires_at'], time())) {
+            return TransportResult::failed(FailureClass::Connection, __('The Google sign-in is being refreshed by another request, so nothing was sent. MazeSMTP will try again.', 'maze-smtp'), '', 'Gmail API');
+        }
+
         $recipients = count($mailer->getAllRecipientAddresses());
-        $outcome    = $this->api->send($this->state->credentials($connection), $mime);
+        $outcome    = $this->api->send($credentials, $mime);
 
         if ($outcome['tokens'] !== null) {
             $connection = $this->lifecycle->refreshed($connection, $outcome['tokens']);

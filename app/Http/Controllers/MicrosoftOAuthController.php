@@ -156,6 +156,10 @@ class MicrosoftOAuthController extends Controller
             return $this->back($id, 'error', $exchange['message']);
         }
 
+        if (!OAuthLifecycle::keepsSignIn($exchange['tokens'])) {
+            return $this->back($id, 'error', __('Microsoft did not return a refresh token, so MazeSMTP cannot keep this sign-in. Remove MazeSMTP\'s access in your Microsoft account, then sign in again.', 'maze-smtp'));
+        }
+
         try {
             $this->lifecycle->reconnected($connection, $exchange['tokens']);
         } catch (\Throwable) {

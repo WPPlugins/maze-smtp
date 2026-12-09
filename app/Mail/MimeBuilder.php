@@ -29,9 +29,10 @@ class MimeBuilder
     /**
      * Build the mailer for one attempt.
      *
+     * @param list<string>|null $missingAttachments Requested regular filenames PHPMailer could not register.
      * @since 0.1.0
      */
-    public function build(MailMessage $message): PHPMailer
+    public function build(MailMessage $message, ?array &$missingAttachments = null): PHPMailer
     {
         $phpmailer = $this->mailer();
 
@@ -187,10 +188,16 @@ class MimeBuilder
         }
 
         foreach ($attachments as $filename => $attachment) {
+            $name = is_string($filename) ? $filename : '';
             try {
-                $phpmailer->addAttachment($attachment, is_string($filename) ? $filename : '');
+                if ($phpmailer->addAttachment($attachment, $name)) {
+                    continue;
+                }
             } catch (PHPMailerException) {
-                continue;
+                // WordPress skips an attachment it cannot add and still calls phpmailer_init.
+            }
+            if ($missingAttachments !== null) {
+                $missingAttachments[] = $name !== '' ? $name : basename($attachment);
             }
         }
 
@@ -217,9 +224,184 @@ class MimeBuilder
             }
         }
 
+        $registered = $missingAttachments ? $this->attachmentCounts($phpmailer) : [];
         do_action_ref_array('phpmailer_init', [&$phpmailer]); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core's own mail hook, run as core's wp_mail() runs it.
 
+        if ($missingAttachments) {
+            $after = $this->attachmentCounts($phpmailer);
+            $unreplaced = [];
+            foreach ($missingAttachments as $name) {
+                $count = $after[$name] ?? 0;
+                if ($count > ($registered[$name] ?? 0)) {
+                    $after[$name] = $count - 1;
+                } else {
+                    $unreplaced[] = $name;
+                }
+            }
+            $missingAttachments = $unreplaced;
+        }
+
         return $phpmailer;
+    }
+
+    /**
+     * The built message as a copy a later attempt can send without running the hooks again: the envelope, the content,
+     * the custom headers, and each attachment and inline image as bytes. Settings a `phpmailer_init` listener sets beyond
+     * these fields are not part of the copy (see {@see self::restore()}).
+     *
+     * @since 1.5.0
+     * @return array<string, mixed>
+     * @throws BuildException When an attachment file cannot be read, so the copy would be incomplete.
+     */
+    public function snapshot(PHPMailer $mailer): array
+    {
+        $attachments = [];
+        foreach ($mailer->getAttachments() as $attachment) {
+            $path = (string) $attachment[0];
+            $data = (bool) $attachment[5] ? $path : (is_readable($path) ? file_get_contents($path) : false);
+            if ($data === false) {
+                throw new BuildException(FailureClass::AttachmentMissing, sprintf('The attachment %s could not be read, so the message was not sent.', basename((string) $attachment[1]))); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text is for the plugin log; renderers escape it at the output boundary.
+            }
+
+            $attachments[] = [
+                'data'        => base64_encode($data),
+                'filename'    => (string) $attachment[1],
+                'name'        => (string) $attachment[2],
+                'encoding'    => (string) $attachment[3],
+                'type'        => (string) $attachment[4],
+                'disposition' => (string) $attachment[6],
+                'cid'         => $attachment[6] === 'inline' ? (string) $attachment[7] : '',
+            ];
+        }
+
+        return [
+            'from'         => ['address' => (string) $mailer->From, 'name' => (string) $mailer->FromName],
+            'to'           => $this->pairs($mailer->getToAddresses(true)),
+            'cc'           => $this->pairs($mailer->getCcAddresses(true)),
+            'bcc'          => $this->pairs($mailer->getBccAddresses(true)),
+            'reply_to'     => $this->pairs($mailer->getReplyToAddresses(true)),
+            'subject'      => (string) $mailer->Subject,
+            'body'         => (string) $mailer->Body,
+            'alt_body'     => (string) $mailer->AltBody,
+            'content_type' => (string) $mailer->ContentType,
+            'charset'      => (string) $mailer->CharSet,
+            'headers'      => array_values(array_map(static fn (array $header): array => [(string) $header[0], (string) $header[1]], $mailer->getCustomHeaders())),
+            'attachments'  => $attachments,
+        ];
+    }
+
+    /**
+     * Rebuild the mailer from a copy made by {@see self::snapshot()}. No hook runs: the copy is what the first attempt
+     * built, so a listener that has since been removed, or that would now change the message, does not alter a retry.
+     * Settings a listener set beyond the copied fields are not restored.
+     *
+     * @since 1.5.0
+     * @param array<string, mixed> $snapshot
+     * @throws BuildException When the stored copy cannot be read back.
+     */
+    public function restore(array $snapshot): PHPMailer
+    {
+        $phpmailer = $this->mailer();
+
+        $phpmailer->clearAllRecipients();
+        $phpmailer->clearAttachments();
+        $phpmailer->clearCustomHeaders();
+        $phpmailer->clearReplyTos();
+
+        $from = is_array($snapshot['from'] ?? null) ? $snapshot['from'] : [];
+        $fromAddress = (string) ($from['address'] ?? '');
+        $fromName    = (string) ($from['name'] ?? '');
+        try {
+            $phpmailer->setFrom($fromAddress, $fromName, false);
+        } catch (PHPMailerException) {
+            // Same as build(): an invalid sender is kept, and the connection's identity repairs it before delivery.
+            $phpmailer->From     = $fromAddress;
+            $phpmailer->FromName = $fromName;
+        }
+
+        $phpmailer->Subject  = (string) ($snapshot['subject'] ?? '');
+        $phpmailer->Body     = (string) ($snapshot['body'] ?? '');
+        $phpmailer->AltBody  = (string) ($snapshot['alt_body'] ?? '');
+        $phpmailer->Encoding = PHPMailer::ENCODING_8BIT;
+        $phpmailer->isMail();
+
+        $phpmailer->ContentType = (string) ($snapshot['content_type'] ?? 'text/plain');
+        if ($phpmailer->ContentType === 'text/html') {
+            $phpmailer->isHTML(true);
+        }
+        $phpmailer->CharSet = (string) ($snapshot['charset'] ?? 'UTF-8');
+
+        $addresses = [
+            'to'       => $phpmailer->addAddress(...),
+            'cc'       => $phpmailer->addCC(...),
+            'bcc'      => $phpmailer->addBCC(...),
+            'reply_to' => $phpmailer->addReplyTo(...),
+        ];
+        foreach ($addresses as $key => $addAddress) {
+            foreach (is_array($snapshot[$key] ?? null) ? $snapshot[$key] : [] as $pair) {
+                try {
+                    $addAddress((string) $pair[0], (string) $pair[1]);
+                } catch (PHPMailerException) {
+                    continue;
+                }
+            }
+        }
+
+        foreach (is_array($snapshot['headers'] ?? null) ? $snapshot['headers'] : [] as $header) {
+            try {
+                $phpmailer->addCustomHeader((string) $header[0], (string) $header[1]);
+            } catch (PHPMailerException) {
+                continue;
+            }
+        }
+
+        foreach (is_array($snapshot['attachments'] ?? null) ? $snapshot['attachments'] : [] as $item) {
+            $bytes = is_array($item) ? base64_decode((string) ($item['data'] ?? ''), true) : false;
+            if ($bytes === false) {
+                throw new BuildException(FailureClass::Unknown, 'The stored copy of an attachment is damaged, so the message cannot be sent.'); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text is for the plugin log; renderers escape it at the output boundary.
+            }
+
+            $name        = (string) ($item['name'] ?? '');
+            $encoding    = (string) ($item['encoding'] ?? PHPMailer::ENCODING_BASE64);
+            $type        = (string) ($item['type'] ?? '');
+            $disposition = (string) ($item['disposition'] ?? 'attachment');
+            try {
+                if ($disposition === 'inline') {
+                    $phpmailer->addStringEmbeddedImage($bytes, (string) ($item['cid'] ?? ''), $name, $encoding, $type, 'inline');
+                } else {
+                    // Position 2 of an attachment is the name the recipient sees (the transports read it), so that is restored.
+                    $shown = $name !== '' ? $name : (string) ($item['filename'] ?? '');
+                    $phpmailer->addStringAttachment($bytes, $shown, $encoding, $type, $disposition);
+                }
+            } catch (PHPMailerException $e) {
+                throw new BuildException(FailureClass::Unknown, 'An attachment in the stored copy could not be restored: ' . $e->getMessage()); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text is for the plugin log; renderers escape it at the output boundary.
+            }
+        }
+
+        return $phpmailer;
+    }
+
+    /**
+     * @param array<array-key, array{0: string, 1: string}> $list
+     * @return list<array{0: string, 1: string}>
+     */
+    private function pairs(array $list): array
+    {
+        return array_values(array_map(static fn (array $pair): array => [(string) $pair[0], (string) $pair[1]], $list));
+    }
+
+    /** @return array<array-key, int> */
+    private function attachmentCounts(PHPMailer $mailer): array
+    {
+        $counts = [];
+        foreach ($mailer->getAttachments() as $attachment) {
+            if ($attachment[6] !== 'inline') {
+                $name = (string) $attachment[2];
+                $counts[$name] = ($counts[$name] ?? 0) + 1;
+            }
+        }
+
+        return $counts;
     }
 
     /**

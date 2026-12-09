@@ -13,6 +13,8 @@ namespace MazeSmtp\Mail\Api;
 defined('ABSPATH') || exit;
 
 use MazeSmtp\Mail\FailureClass;
+use MazeSmtp\Mail\NetworkFailure;
+use MazeSmtp\Mail\Redactor;
 use MazeSmtp\OAuth\OAuthConnectionState;
 use MazeSmtp\OAuth\GoogleOAuth;
 use MazeSmtp\OAuth\OAuthErrorClassifier;
@@ -77,13 +79,16 @@ final class GmailApiSender
         $details = 'POST ' . self::ENDPOINT . "\nHTTP " . $response->status;
 
         if ($response->failed()) {
-            return $this->result(false, FailureClass::Connection, 'Could not reach Gmail: ' . (string) $response->error, $details, null, $tokens, $refreshError);
+            $error = $this->scrub((string) $response->error, $credentials);
+
+            return $this->result(false, NetworkFailure::outcome($error), NetworkFailure::explain('Gmail', $error), $details, null, $tokens, $refreshError);
         }
 
         if (!$response->successful()) {
             $body    = $response->json();
             $reason  = is_array($body['error'] ?? null) && is_string($body['error']['message'] ?? null) ? $body['error']['message'] : '';
-            $message = sprintf('Gmail refused the message (HTTP %d)', $response->status) . ($reason !== '' ? ': ' . mb_substr($reason, 0, 300) : '.');
+            // A provider or proxy may echo a credential back: it is removed before the result is logged or shown.
+            $message = $this->scrub(sprintf('Gmail refused the message (HTTP %d)', $response->status) . ($reason !== '' ? ': ' . mb_substr($reason, 0, 300) : '.'), $credentials);
 
             return $this->result(false, $this->classify($response->status, $reason), $message, $details, null, $tokens, $refreshError);
         }
@@ -159,5 +164,19 @@ final class GmailApiSender
             'tokens'        => $tokens,
             'refresh_error' => $refreshError,
         ];
+    }
+
+    /**
+     * @param array{client_id: string, client_secret: string, access_token: string, refresh_token: string, token_expires_at: int} $credentials
+     */
+    private function scrub(string $text, array $credentials): string
+    {
+        foreach ([$credentials['access_token'], $credentials['refresh_token'], $credentials['client_secret']] as $secret) {
+            if ($secret !== '') {
+                $text = str_replace($secret, Redactor::MASK, $text);
+            }
+        }
+
+        return $text;
     }
 }

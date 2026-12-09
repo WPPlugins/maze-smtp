@@ -32,7 +32,7 @@ use PHPMailer\PHPMailer\PHPMailer;
  *
  * @since 1.4.0
  */
-class SesTransport implements Transport
+class SesTransport implements Transport, ConnectionCheck
 {
     /** The `wp-config.php` constant names, without the `MAZE_SMTP_` prefix that {@see Secrets::constant()} adds. */
     public const ACCESS_KEY_CONSTANT = 'AWS_ACCESS_KEY_ID';

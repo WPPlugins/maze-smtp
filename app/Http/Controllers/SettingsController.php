@@ -60,7 +60,12 @@ class SettingsController extends Controller
             return $this->validationError($errors);
         }
 
-        $this->settings->update($values);
+        $refused = $this->settings->update($values);
+        if ($refused !== []) {
+            // A refused write must not be reported as saved: the settings screen shows this message, not a success.
+            /* translators: %s: comma-separated names of settings the database refused to save. */
+            return $this->error(sprintf(__('These settings were not saved: %s. Check the database, then try again.', 'maze-smtp'), implode(', ', $refused)), 500);
+        }
 
         return $this->ok($this->settings->all());
     }

@@ -50,6 +50,15 @@ enum FailureClass: string
     case Unknown = 'unknown';
 
     /**
+     * The request may have reached the provider before the attempt failed (a timeout or a broken connection after the
+     * send), so the provider may already have accepted the message. Not retried, and no other connection sends it: a
+     * second try could deliver the message twice. The owner decides whether to send it again.
+     *
+     * @since 1.5.0
+     */
+    case OutcomeUnknown = 'outcome_unknown';
+
+    /**
      * Whether another try (fallback or retry) can succeed.
      *
      * @since 0.1.0
@@ -57,7 +66,7 @@ enum FailureClass: string
     public function isRetryable(): bool
     {
         return match ($this) {
-            self::RecipientRejected, self::ContentRejected, self::AttachmentMissing => false,
+            self::RecipientRejected, self::ContentRejected, self::AttachmentMissing, self::OutcomeUnknown => false,
             default => true,
         };
     }

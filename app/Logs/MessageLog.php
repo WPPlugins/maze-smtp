@@ -93,17 +93,26 @@ class MessageLog
      * @param array{status?: string, search?: string, connection_id?: int, period?: string} $filters
      * @return array{items: list<Message>, next: int|null, total: int}
      */
-    public function page(array $filters, int $before, int $perPage): array
+    public function page(array $filters, int $before, int $perPage, int $page = 0): array
     {
         $query = $this->query($filters)->select(
             'id', 'status', 'subject', 'to_list', 'from_email', 'connection_id', 'source', 'attempt_count', 'retry_count',
             'error_class', 'last_error', 'next_attempt_at', 'created_at', 'sent_at'
         );
-        if ($before > 0) {
-            $query->where('id', '<', $before);
+
+        if ($before === 0 && $page > 1) {
+            // A jump to a page number reads it in one query, from its offset. The row just before the page is read as well,
+            // so the page can be left in the usual way; it is not part of the page.
+            $offset = ($page - 1) * $perPage;
+            $window = array_values($query->offset($offset - 1)->limit($perPage + 2)->get()->all());
+            $rows   = array_slice($window, 1, $perPage + 1);
+        } else {
+            if ($before > 0) {
+                $query->where('id', '<', $before);
+            }
+            $rows = array_values($query->limit($perPage + 1)->get()->all());
         }
 
-        $rows    = array_values($query->limit($perPage + 1)->get()->all());
         $hasMore = count($rows) > $perPage;
         $rows    = array_slice($rows, 0, $perPage);
 
@@ -234,6 +243,12 @@ class MessageLog
             return 0;
         }
 
-        return Message::query()->whereIn('id', $ids)->delete();
+        // The in-flight condition is part of the DELETE itself: a row the worker claims after it was read is kept.
+        $query = Message::query()->whereIn('id', $ids);
+        foreach (self::IN_FLIGHT as $status) {
+            $query->where('status', '!=', $status);
+        }
+
+        return $query->delete();
     }
 }

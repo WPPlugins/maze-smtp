@@ -23,7 +23,7 @@ final class Connection
 
     public string $name = '';
 
-    /** `php`, `smtp` or `mailgun`. */
+    /** The mailer key: `php`, `smtp`, `mailgun`, `ses`, `cloudflare`, `elastic_email`, and the others the transport registry holds. */
     public string $mailer = 'php';
 
     public string $from_email = '';

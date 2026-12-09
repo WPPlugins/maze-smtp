@@ -26,6 +26,7 @@ final class TransportResult
         public readonly string $code = '',
         public readonly string $details = '',
         public readonly ?string $providerMessageId = null,
+        public readonly ?int $retryAfter = null,
     ) {
     }
 
@@ -40,10 +41,11 @@ final class TransportResult
 
     /**
      * @since 0.1.0
-     * @param string $code SMTP reply code or HTTP status, when known.
+     * @param string $code       SMTP reply code or HTTP status, when known.
+     * @param ?int   $retryAfter Seconds the provider asked the sender to wait before a retry, when it said so.
      */
-    public static function failed(FailureClass $failure, string $error, string $code = '', string $details = ''): self
+    public static function failed(FailureClass $failure, string $error, string $code = '', string $details = '', ?int $retryAfter = null): self
     {
-        return new self(false, $failure, $error, $code, $details);
+        return new self(false, $failure, $error, $code, $details, null, $retryAfter);
     }
 }

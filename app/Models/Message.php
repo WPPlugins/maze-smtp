@@ -41,6 +41,12 @@ use Illuminate\MazeSmtp\Database\Eloquent\Model;
  * @property string|null               $error_class
  * @property string|null               $last_error
  * @property string|null               $provider_message_id
+ * @property string|null               $idempotency_key
+ * @property string|null               $idempotency_body_hash
+ * @property int|null                  $idempotency_connection_id
+ * @property string|null               $idempotency_started_at
+ * @property string|null               $idempotency_state
+ * @property string|null               $idempotency_request
  * @property array<string, mixed>|null $payload
  * @property string|null               $sent_at
  * @property string|null               $created_at
@@ -77,11 +83,14 @@ class Message extends Model
         'status', 'connection_id', 'subject', 'from_email', 'from_name', 'to_list', 'recipients', 'content_type',
         'headers', 'body', 'alt_body', 'attachments', 'source', 'attempt_count', 'retry_count', 'next_attempt_at',
         'claimed_at', 'error_class', 'last_error', 'provider_message_id', 'payload', 'attempt_log', 'sent_at',
+        'idempotency_key', 'idempotency_body_hash', 'idempotency_connection_id', 'idempotency_started_at',
+        'idempotency_state', 'idempotency_request',
     ];
 
     protected array $casts = [
         'id'            => 'int',
         'connection_id' => 'int',
+        'idempotency_connection_id' => 'int',
         'recipients'    => 'array',
         'attachments'   => 'array',
         'payload'       => 'array',

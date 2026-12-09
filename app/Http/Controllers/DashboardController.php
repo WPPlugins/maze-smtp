@@ -19,16 +19,18 @@ use MazeSmtp\Http\Resources\MessageResource;
 use MazeSmtp\Logs\DashboardStats;
 use MazeSmtp\Mail\Connections;
 use MazeSmtp\Models\Message;
+use MazeSmtp\Support\ReviewPrompt;
 use MazeSmtp\Support\Settings;
 
 /**
- * `GET /dashboard`: delivery figures for a window of days and the sending setup at a glance.
+ * `GET /dashboard`: delivery figures for a window of days and the sending setup at a glance. `POST dashboard/review/dismiss`
+ * records that this admin account closed the review request.
  *
  * @since 0.1.0
  */
 class DashboardController extends Controller
 {
-    public function index(Request $request, DashboardStats $stats, Connections $connections, Settings $settings): JsonResponse
+    public function index(Request $request, DashboardStats $stats, Connections $connections, Settings $settings, ReviewPrompt $review): JsonResponse
     {
         $summary = $stats->summary((int) $request->query('days', 7));
 
@@ -51,6 +53,22 @@ class DashboardController extends Controller
                 'retries_waiting'   => Message::query()->where('status', Message::RETRY_SCHEDULED)->count(),
                 'next_retry_at'     => $nextRetry ? MessageResource::time($nextRetry->next_attempt_at) : null,
             ],
+            'review'   => ['dismissed' => $review->dismissedBy($this->userId())],
         ]);
+    }
+
+    /** `POST dashboard/review/dismiss`: the review request stays closed for this admin account. */
+    public function dismissReview(ReviewPrompt $review): JsonResponse
+    {
+        $userId = $this->userId();
+        if ($userId === 0) {
+            return $this->unauthorized();
+        }
+
+        if (!$review->dismiss($userId)) {
+            return $this->error(__('The review request could not be closed. Try again.', 'maze-smtp'), 500);
+        }
+
+        return $this->ok(['dismissed' => true]);
     }
 }

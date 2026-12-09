@@ -20,6 +20,7 @@ use MazeSmtp\Http\Controllers\TestEmailController;
 
 /** @var \Illuminate\MazeSmtp\Routing\Router $router */
 $router->get('dashboard', [DashboardController::class, 'index']);
+$router->post('dashboard/review/dismiss', [DashboardController::class, 'dismissReview']);
 
 $router->get('messages', [MessageController::class, 'index']);
 $router->post('messages/delete', [MessageController::class, 'bulkDelete']);
@@ -29,7 +30,7 @@ $router->delete('messages/{id}', [MessageController::class, 'destroy']);
 $router->get('connections', [ConnectionController::class, 'index']);
 $router->post('connections', [ConnectionController::class, 'store']);
 $router->put('connections/{id}', [ConnectionController::class, 'update']);
-// Sends no mail: asks Amazon SES how the account is set up, with the connection's saved keys.
+// Asks a provider about the saved connection without sending email to a recipient.
 $router->post('connections/{id}/check', [ConnectionController::class, 'check']);
 $router->delete('connections/{id}', [ConnectionController::class, 'destroy']);
 

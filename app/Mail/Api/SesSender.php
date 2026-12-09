@@ -13,9 +13,11 @@ namespace MazeSmtp\Mail\Api;
 defined('ABSPATH') || exit;
 
 use MazeSmtp\Mail\FailureClass;
+use MazeSmtp\Mail\NetworkFailure;
 use MazeSmtp\Mail\TransportResult;
 use MazeSmtp\Support\Http\HttpClient;
 use MazeSmtp\Support\Http\HttpResponse;
+use MazeSmtp\Support\Text;
 
 /**
  * `SendEmail` with the raw MIME message, and `GetAccount` for the connection check. Both are signed with {@see AwsSigV4}
@@ -157,9 +159,8 @@ final class SesSender
             $error = $this->scrub((string) $response->error, $credentials);
 
             return TransportResult::failed(
-                FailureClass::Connection,
-                /* translators: %s: the transport error. */
-                sprintf(__('Could not reach Amazon SES: %s', 'maze-smtp'), $error),
+                NetworkFailure::outcome($error),
+                NetworkFailure::explain('Amazon SES', $error),
                 '',
                 $details . "\n" . $error,
             );
@@ -176,7 +177,7 @@ final class SesSender
             // confirm that the message was accepted, so it is not reported as delivered.
             if (!is_string($id) || $id === '') {
                 return TransportResult::failed(
-                    FailureClass::Unknown,
+                    FailureClass::OutcomeUnknown,
                     __('Amazon SES answered without a message ID, so the send cannot be confirmed. Check the SES sending statistics before sending the message again.', 'maze-smtp'),
                     (string) $response->status,
                     $details,
@@ -351,7 +352,7 @@ final class SesSender
         $json = $response->json();
         $text = $json['message'] ?? $json['Message'] ?? null;
 
-        return is_string($text) ? trim(mb_strcut($this->scrub($text, $credentials), 0, 300, 'UTF-8')) : '';
+        return is_string($text) ? trim(Text::cutBytes($this->scrub($text, $credentials), 300)) : '';
     }
 
     /**
@@ -362,7 +363,7 @@ final class SesSender
      */
     protected function reply(HttpResponse $response, array $credentials): string
     {
-        return trim(mb_strcut($this->scrub($response->body, $credentials), 0, self::REPLY_LIMIT, 'UTF-8'));
+        return trim(Text::cutBytes($this->scrub($response->body, $credentials), self::REPLY_LIMIT));
     }
 
     /**

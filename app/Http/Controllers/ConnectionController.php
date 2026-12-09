@@ -17,7 +17,7 @@ use Illuminate\MazeSmtp\Http\Request;
 use Illuminate\MazeSmtp\Routing\Controller;
 use MazeSmtp\Http\Resources\ConnectionResource;
 use MazeSmtp\Mail\Connections;
-use MazeSmtp\Mail\Transports\SesTransport;
+use MazeSmtp\Mail\Transports\ConnectionCheck;
 use MazeSmtp\Mail\Transports\TransportRegistry;
 use MazeSmtp\Models\Connection;
 use MazeSmtp\Repositories\ConnectionRepository;
@@ -51,7 +51,8 @@ class ConnectionController extends Controller
     }
 
     /**
-     * `POST /connections/{id}/check`: asks Amazon SES how the saved connection's account is set up. It sends no mail.
+     * `POST /connections/{id}/check`: asks the provider how the saved connection's account is set up. It sends no mail.
+     * Only a transport that implements {@see ConnectionCheck} has one.
      */
     public function check(Request $request): JsonResponse
     {
@@ -61,8 +62,8 @@ class ConnectionController extends Controller
         }
 
         $transport = $this->transports->get($connection->mailer);
-        if (!$transport instanceof SesTransport) {
-            return $this->error(__('Only an Amazon SES connection has a connection check.', 'maze-smtp'), 422);
+        if (!$transport instanceof ConnectionCheck) {
+            return $this->error(__('This connection type has no connection check.', 'maze-smtp'), 422);
         }
 
         $result = $transport->check($connection);
@@ -93,7 +94,10 @@ class ConnectionController extends Controller
 
         // The first connection becomes the default.
         if ($this->settings->int('default_connection_id') === 0) {
-            $this->settings->update(['default_connection_id' => $connection->id]);
+            $refused = $this->settings->update(['default_connection_id' => $connection->id]);
+            if ($refused !== []) {
+                return $this->error(__('The connection was saved, but MazeSMTP could not make it the default. Reload before retrying.', 'maze-smtp'), 500);
+            }
         }
 
         return $this->created(ConnectionResource::present($connection, $this->connections, $this->transports, $this->settings));
@@ -140,14 +144,18 @@ class ConnectionController extends Controller
         }
 
         $id = $connection->id;
-        if (!$this->repository->delete($id)) {
-            return $this->notFound(__('That connection does not exist.', 'maze-smtp'));
-        }
-
+        $roleUpdates = [];
         foreach (['default_connection_id', 'fallback_connection_id'] as $role) {
             if ($this->settings->int($role) === $id) {
-                $this->settings->update([$role => 0]);
+                $roleUpdates[$role] = 0;
             }
+        }
+        if ($roleUpdates !== [] && $this->settings->update($roleUpdates) !== []) {
+            return $this->error(__('The connection roles could not all be updated, so the connection was not deleted. Reload and check its roles before retrying.', 'maze-smtp'), 500);
+        }
+
+        if (!$this->repository->delete($id)) {
+            return $this->error(__('The connection could not be deleted. Check the database, then try again.', 'maze-smtp'), 500);
         }
         $this->changed();
 

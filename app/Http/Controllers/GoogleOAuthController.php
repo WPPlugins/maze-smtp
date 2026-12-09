@@ -126,6 +126,10 @@ class GoogleOAuthController extends Controller
             return $this->back($id, 'error', $exchange['message']);
         }
 
+        if (!OAuthLifecycle::keepsSignIn($exchange['tokens'])) {
+            return $this->back($id, 'error', __('Google did not return a refresh token, so MazeSMTP cannot keep this sign-in. Remove MazeSMTP from your connected apps in your Google Account, then sign in again.', 'maze-smtp'));
+        }
+
         try {
             $this->lifecycle->reconnected($connection, $exchange['tokens']);
         } catch (\Throwable) {

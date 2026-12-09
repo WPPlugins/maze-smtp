@@ -42,11 +42,11 @@ class TestEmailController extends Controller
             return $this->validationError(['connection_id' => [__('That connection does not exist.', 'maze-smtp')]]);
         }
 
-        $before = (int) (Message::query()->select('id')->orderBy('id', 'desc')->first()->id ?? 0);
-
         $sent = $sender->send($to, $connectionId, TestEmailFacts::TRIGGER_ADMIN);
 
-        $message = $log->latestDetailAfter($before, TestEmailSender::SOURCE);
+        // The message this request captured, not the newest test row: overlapping tests cannot report each other's result.
+        $captured = $sender->lastMessageId();
+        $message  = $captured !== null ? $log->findDetail($captured) : null;
 
         return $this->ok([
             'sent'    => $sent,

@@ -14,6 +14,8 @@ defined('ABSPATH') || exit;
 
 use Illuminate\MazeSmtp\Support\ServiceProvider;
 use Illuminate\MazeSmtp\WordPress\Admin\Admin;
+use MazeSmtp\I18n\JsLocaleData;
+use MazeSmtp\I18n\JsStringCatalog;
 use MazeSmtp\Mail\Api\SesRegions;
 use MazeSmtp\Mail\Transports\SmtpPresets;
 use MazeSmtp\OAuth\OAuthRedirectUri;
@@ -64,6 +66,38 @@ class AdminServiceProvider extends ServiceProvider
                 'dateFormat' => (string) get_option('date_format'),
                 'timeFormat' => (string) get_option('time_format'),
             ]);
+
+        // The app reads its strings through wp.i18n (decision 017). The framework enqueues the Vite entry with no
+        // dependencies, so add wp-i18n to that handle, and hand wp-i18n the translations WordPress already loaded for
+        // this text domain, on this screen only. The data comes from the language pack, not from a per-script JSON file,
+        // so the hashed build filename never matters. Runs after the framework registers the handle (priority 10).
+        add_action('admin_enqueue_scripts', static function (): void {
+            $screen = get_current_screen();
+            if ($screen === null || !str_ends_with((string) $screen->id, self::PAGE)) {
+                return;
+            }
+            $app     = \Illuminate\MazeSmtp\Foundation\Application::getInstance();
+            $handle  = $app->pluginSlug() . '-' . self::PAGE;
+            $scripts = wp_scripts();
+            if (!isset($scripts->registered[$handle])) {
+                return;
+            }
+            if (!in_array('wp-i18n', $scripts->registered[$handle]->deps, true)) {
+                $scripts->registered[$handle]->deps[] = 'wp-i18n';
+            }
+            $translations = get_translations_for_domain(JsLocaleData::DOMAIN);
+            $script       = JsLocaleData::script(JsLocaleData::build(
+                $translations->entries,
+                determine_locale(),
+                (string) ($translations->headers['Plural-Forms'] ?? 'nplurals=2; plural=n != 1;'),
+                JsStringCatalog::keys()
+            ));
+            if ($script !== null) {
+                // On wp-i18n, not the app's handle: the framework's module-tag filter rewrites the first script of the
+                // app's handle, which would turn an inline script on it into the module.
+                wp_add_inline_script('wp-i18n', $script, 'after');
+            }
+        }, 20);
 
         // Keep WordPress chrome under the app's overlays, on this screen only.
         add_action('admin_enqueue_scripts', static function (): void {

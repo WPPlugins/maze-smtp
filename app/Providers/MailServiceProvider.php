@@ -21,6 +21,11 @@ use MazeSmtp\Mail\Interceptor;
 use MazeSmtp\Mail\RetryWorker;
 use MazeSmtp\Mail\Routing\DefaultRouter;
 use MazeSmtp\Mail\Routing\Router;
+use MazeSmtp\Mail\AttemptContext;
+use MazeSmtp\Mail\Transports\CloudflareTransport;
+use MazeSmtp\Mail\Transports\ElasticEmailTransport;
+use MazeSmtp\Mail\Transports\BrevoTransport;
+use MazeSmtp\Mail\Transports\SendLayerTransport;
 use MazeSmtp\Mail\Transports\SesTransport;
 use MazeSmtp\Mail\SenderIdentity;
 use MazeSmtp\Mail\Transports\GoogleTransport;
@@ -52,7 +57,13 @@ class MailServiceProvider extends ServiceProvider
             $app->make(GoogleTransport::class),
             $app->make(MicrosoftTransport::class),
             $app->make(SesTransport::class),
+            $app->make(CloudflareTransport::class),
+            $app->make(ElasticEmailTransport::class),
+            $app->make(BrevoTransport::class),
+            $app->make(SendLayerTransport::class),
         ]));
+        // One context for the delivery service and the transports: the message of the running attempt is shared.
+        $this->app->singleton(AttemptContext::class);
         $this->app->singleton(Connections::class);
         // The routing policy; an add-on replaces it by binding its own Router (see Routing\Router).
         $this->app->singleton(Router::class, static fn ($app): Router => $app->make(DefaultRouter::class));

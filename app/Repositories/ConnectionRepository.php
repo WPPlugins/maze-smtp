@@ -25,6 +25,9 @@ final class ConnectionRepository
 {
     private const ENTITY_KEY = 'connections';
 
+    /** The plugin slug the settings store keys its rows by. */
+    private const PLUGIN = 'maze-smtp';
+
     private DatabaseLock $lock;
 
     public function __construct(
@@ -67,7 +70,7 @@ final class ConnectionRepository
             $this->assertUniqueSender($records, (string) ($attributes['from_email'] ?? ''));
 
             $ids = array_map(static fn (array $record): int => (int) $record['id'], $records);
-            $ids[] = (int) $this->store->get('last_connection_id', 0);
+            $ids[] = (int) $this->store->getFrom(self::PLUGIN, 'last_connection_id', 0);
             $lastId = max($ids);
             $id = $lastId + 1;
             if (!$this->store->set('last_connection_id', $id, 'no')) {
@@ -182,7 +185,9 @@ final class ConnectionRepository
      */
     private function records(): array
     {
-        $stored = $this->store->get(self::ENTITY_KEY, []);
+        // A fresh read. The store's request cache keeps the value it first read, and a write lock only orders writers: a
+        // copy read before another request's write would otherwise be written back over that write.
+        $stored = $this->store->getFrom(self::PLUGIN, self::ENTITY_KEY, []);
         if (!is_array($stored)) {
             return [];
         }

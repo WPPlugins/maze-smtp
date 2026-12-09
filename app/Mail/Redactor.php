@@ -21,7 +21,8 @@ defined('ABSPATH') || exit;
 class Redactor
 {
     /** @var list<string> Query parameters whose values are secrets. */
-    public const SECRET_PARAMETERS = ['key', 'token', 'reset_token', 'activation_key', 'auth', 'code', 'otp', 'password', 'pass', 'pwd'];
+    // WordPress's own one-time links: privacy-request confirmation (confirm_key), recovery mode (rm_token, rm_key).
+    public const SECRET_PARAMETERS = ['key', 'token', 'reset_token', 'activation_key', 'auth', 'code', 'otp', 'password', 'pass', 'pwd', 'confirm_key', 'rm_token', 'rm_key'];
 
     public const MASK = '[redacted]';
 

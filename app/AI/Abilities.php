@@ -12,6 +12,7 @@ namespace MazeSmtp\AI;
 
 defined('ABSPATH') || exit;
 
+use Illuminate\MazeSmtp\Cache\DatabaseLock;
 use MazeSmtp\Http\Resources\ConnectionResource;
 use MazeSmtp\Http\Resources\MessageResource;
 use MazeSmtp\Logs\MessageLog;
@@ -156,7 +157,7 @@ final class Abilities
                                         'has_password'     => ['type' => 'boolean'],
                                         'password_constant' => ['type' => 'boolean'],
                                         'domain'           => ['type' => 'string', 'maxLength' => 253],
-                                        'region'           => ['type' => 'string', 'maxLength' => 2],
+                                        'region'           => ['type' => 'string', 'maxLength' => 32],
                                         'has_api_key'      => ['type' => 'boolean'],
                                         'api_key_constant' => ['type' => 'boolean'],
                                     ],
@@ -428,21 +429,32 @@ final class Abilities
                 $settingsStore = $app->make(SettingsRepository::class);
                 $primary       = $connections->primary();
                 $lockId        = $connectionId > 0 ? $connectionId : (int) ($primary->id ?? 0);
-                $lock          = 'ability_test_' . $lockId;
-                if ($settingsStore->getTransient($lock) !== null) {
+                $marker        = 'ability_test_' . $lockId;
+                // The check and the claim run under a database lock: two calls cannot both see no marker and both send.
+                [$locked, $claim] = $app->make(DatabaseLock::class)->attempt(
+                    $marker,
+                    static function () use ($settingsStore, $marker): string {
+                        if ($settingsStore->getTransient($marker) !== null) {
+                            return 'limited';
+                        }
+
+                        return $settingsStore->setTransient($marker, 1, self::TEST_LOCK_SECONDS) ? 'claimed' : 'unavailable';
+                    }
+                );
+                if (!$locked || $claim === 'limited') {
                     return ['sent' => false, 'reason' => 'test_rate_limited'];
                 }
-                if (!$settingsStore->setTransient($lock, 1, self::TEST_LOCK_SECONDS)) {
+                if ($claim !== 'claimed') {
                     return new \WP_Error(
                         'maze_smtp_test_rate_limit_unavailable',
                         __('The test email was not sent because the rate limit could not be enforced.', 'maze-smtp')
                     );
                 }
 
-                $before = (int) (Message::query()->select('id')->orderBy('id', 'desc')->first()->id ?? 0);
+                $sender = $app->make(TestEmailSender::class);
 
                 try {
-                    $sent = $app->make(TestEmailSender::class)->send($to, $connectionId, TestEmailFacts::TRIGGER_ABILITY);
+                    $sent = $sender->send($to, $connectionId, TestEmailFacts::TRIGGER_ABILITY);
                 } catch (\Throwable) {
                     return new \WP_Error(
                         'maze_smtp_test_failed',
@@ -450,7 +462,9 @@ final class Abilities
                     );
                 }
 
-                $message = $app->make(MessageLog::class)->latestDetailAfter($before, TestEmailSender::SOURCE);
+                // The message this call captured, so a concurrent test cannot be reported in its place.
+                $captured = $sender->lastMessageId();
+                $message  = $captured !== null ? $app->make(MessageLog::class)->findDetail($captured) : null;
 
                 $result = ['sent' => (bool) $sent];
                 if ($message instanceof Message) {

@@ -35,6 +35,8 @@ final class OAuthState
             'provider'      => $provider,
             'ts'            => time(),
             'site_url'      => site_url(),
+            // Unique per start: two starts in the same second must not produce the same state.
+            'nonce'         => wp_generate_uuid4(),
         ];
 
         $signature = hash_hmac('sha256', (string) wp_json_encode($payload), wp_salt('auth'));

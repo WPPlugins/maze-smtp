@@ -27,11 +27,25 @@ final class TestEmailSender
     /** The source label the message log shows for a test email. */
     public const SOURCE = 'maze-smtp:test';
 
+    /** The log id of the message the last `send()` captured, or `null` when it was not captured. */
+    protected ?int $capturedId = null;
+
     public function __construct(
         protected Connections $connections,
         protected DeliveryService $delivery,
         protected TestEmailTemplate $template,
     ) {
+    }
+
+    /**
+     * The log id of the message the last `send()` on this object captured. Reporting on this id, not on the newest test
+     * row, keeps two overlapping tests from reporting each other's result.
+     *
+     * @since 1.5.0
+     */
+    public function lastMessageId(): ?int
+    {
+        return $this->capturedId;
     }
 
     /**
@@ -60,11 +74,16 @@ final class TestEmailSender
             }
         };
 
+        $this->capturedId = null;
         $this->delivery->forceNext($connectionId > 0 ? $connectionId : null, self::SOURCE);
         add_action('phpmailer_init', $addPlainPart, 99, 1);
 
         try {
-            return (bool) wp_mail($to, $subject, $this->template->html($facts), ['Content-Type: text/html; charset=UTF-8']);
+            $sent            = (bool) wp_mail($to, $subject, $this->template->html($facts), ['Content-Type: text/html; charset=UTF-8']);
+            // Read before the finally block clears it: this is the message this call captured, not a concurrent test's.
+            $this->capturedId = $this->delivery->lastCapturedId();
+
+            return $sent;
         } finally {
             remove_action('phpmailer_init', $addPlainPart, 99);
             // Another plugin may have short-circuited wp_mail() before MazeSMTP saw it: never route a later email.
@@ -108,6 +127,10 @@ final class TestEmailSender
             'microsoft' => __('Microsoft 365', 'maze-smtp'),
             'mailgun'   => __('Mailgun', 'maze-smtp'),
             'ses'       => __('Amazon SES', 'maze-smtp'),
+            'cloudflare' => __('Cloudflare Email Sending', 'maze-smtp'),
+            'elastic_email' => __('Elastic Email', 'maze-smtp'),
+            'brevo'     => __('Brevo', 'maze-smtp'),
+            'sendlayer' => __('SendLayer', 'maze-smtp'),
             'smtp'      => __('SMTP', 'maze-smtp'),
             'php'       => __('WordPress mail', 'maze-smtp'),
             default   => (string) $connection->mailer,
@@ -126,6 +149,10 @@ final class TestEmailSender
             'microsoft' => __('Microsoft Graph', 'maze-smtp'),
             'mailgun'   => __('Mailgun API', 'maze-smtp'),
             'ses'       => __('Amazon SES API', 'maze-smtp'),
+            'cloudflare' => __('Cloudflare API', 'maze-smtp'),
+            'elastic_email' => __('Elastic Email API', 'maze-smtp'),
+            'brevo'   => __('Brevo API', 'maze-smtp'),
+            'sendlayer' => __('SendLayer API', 'maze-smtp'),
             'smtp'    => __('SMTP', 'maze-smtp'),
             default   => __('WordPress default', 'maze-smtp'),
         };

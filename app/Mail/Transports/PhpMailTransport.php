@@ -56,7 +56,12 @@ class PhpMailTransport implements Transport
         $this->configure($mailer, $connection);
 
         try {
-            $mailer->send();
+            // A mailer that does not throw reports a refused hand-off by returning false: that is a failure too.
+            if ($mailer->send() !== true) {
+                $reason = trim((string) $mailer->ErrorInfo);
+
+                throw new PHPMailerException($reason !== '' ? $reason : __('mail() did not accept the message.', 'maze-smtp')); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- exception text, shown as text, not HTML.
+            }
         } catch (PHPMailerException $e) {
             // Recipients, attachments and the body are checked before any transport runs, so what is left is the
             // mail function itself (no sendmail binary, a refused hand-off, a disabled function).
